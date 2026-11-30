@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -292,7 +293,24 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                     Modifier.fillMaxWidth(),
                     horizontalArrangement =
                         if (msg.fromUser) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.Bottom,
                 ) {
+                    // B.I.H.'s avatar (Copilot-chat style: assistant gets a
+                    // face, the user's side stays clean). A leaf for our
+                    // brain-injury-awareness green.
+                    if (!msg.fromUser) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(30.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("🌿", fontSize = 14.sp)
+                            }
+                        }
+                    }
                     Surface(
                         color = bg,
                         shape = bubbleShape,
@@ -326,31 +344,46 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(vertical = 4.dp),
-        ) {
-            IconButton(onClick = {
-                val granted = ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.RECORD_AUDIO,
-                ) == PackageManager.PERMISSION_GRANTED
-                if (granted) launchMic() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }) {
-                Icon(Icons.Filled.Mic, contentDescription = "Talk")
-            }
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Type or tap the mic…") },
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Floating pill composer (Copilot-chat style): mic, text and
+            // send live inside one soft elevated bar.
+            Surface(
                 shape = RoundedCornerShape(28.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = ::send,
-                enabled = !busy,
-                shape = RoundedCornerShape(24.dp),
-            ) { Text("Send") }
+                tonalElevation = 3.dp,
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) launchMic() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }) {
+                        Icon(Icons.Filled.Mic, contentDescription = "Talk")
+                    }
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Type or tap the mic…") },
+                        shape = RoundedCornerShape(28.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                        ),
+                    )
+                    FilledIconButton(
+                        onClick = ::send,
+                        enabled = !busy,
+                        modifier = Modifier.padding(end = 6.dp),
+                    ) {
+                        Icon(Icons.Filled.Send, contentDescription = "Send")
+                    }
+                }
+            }
             IconButton(onClick = { speakReplies = !speakReplies }) {
                 Icon(
                     if (speakReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
