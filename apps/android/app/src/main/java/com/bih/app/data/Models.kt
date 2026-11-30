@@ -5,7 +5,10 @@ import kotlinx.serialization.Serializable
 // These mirror the response models in services/api/app/main.py.
 
 @Serializable
-data class ChatRequest(val message: String)
+data class ChatMessage(val role: String, val content: String)
+
+@Serializable
+data class ChatRequest(val message: String, val history: List<ChatMessage> = emptyList())
 
 @Serializable
 data class ChatResponse(val reply: String, val safety_flag: Boolean = false)

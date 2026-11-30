@@ -69,8 +69,10 @@ class ApiClient(private val settings: SettingsStore) {
         }
     }
 
-    suspend fun chat(message: String): ChatResponse =
-        call("/chat", "POST", json.encodeToString(ChatRequest.serializer(), ChatRequest(message))) {
+    // history = recent conversation for the optional local LLM (see
+    // services/api/app/llm.py); the rule-based assistant ignores it.
+    suspend fun chat(message: String, history: List<ChatMessage> = emptyList()): ChatResponse =
+        call("/chat", "POST", json.encodeToString(ChatRequest.serializer(), ChatRequest(message, history))) {
             json.decodeFromString(ChatResponse.serializer(), it)
         }
 

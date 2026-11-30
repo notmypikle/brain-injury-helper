@@ -17,7 +17,7 @@ import re
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import calm, db
+from . import calm, db, llm
 
 REMINDER_RE = re.compile(
     r"\b(?:remind me (?:to|about)|remember to) (.+)$", re.IGNORECASE
@@ -82,8 +82,10 @@ def parse_due(text: str) -> datetime | None:
     return due
 
 
-def respond(message: str, conn: sqlite3.Connection) -> str:
-    """Turn a user message into a helpful reply, using local features."""
+def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    """Try the local tool-use intents. Returns None when nothing matches,
+    so the caller can offer the message to the optional local LLM
+    (llm.py) before settling for the fallback."""
     for handler in (
         _overload_intent,
         _reminder_intent,
@@ -100,6 +102,21 @@ def respond(message: str, conn: sqlite3.Connection) -> str:
         reply = handler(message, conn)
         if reply is not None:
             return reply
+    return None
+
+
+def respond(message: str, conn: sqlite3.Connection) -> str:
+    """Turn a user message into a helpful reply, using local features."""
+    reply = match_intent(message, conn)
+    if reply is not None:
+        return reply
+    # Optional local LLM (llm.py — opt-in via BIH_LLM_MODEL) for free-form
+    # conversation. Nothing is stored server-side, and if the model is off
+    # or unreachable we fall back to the rule-based reply (risk P9).
+    return llm.chat(message) or _fallback()
+
+
+def fallback_reply() -> str:
     return _fallback()
 
 

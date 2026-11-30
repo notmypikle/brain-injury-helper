@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.bih.app.data.ApiClient
+import com.bih.app.data.ChatMessage
 import com.bih.app.data.KeystoreCipher
 import com.bih.app.notifications.ReminderScheduler
 import kotlinx.coroutines.launch
@@ -178,11 +179,18 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
         input = ""
         busy = true
         notice = null
+        // Recent context for the optional local LLM so the conversation
+        // can feel continuous (captured BEFORE adding the new message).
+        // The API stores NOTHING — history travels with the request only,
+        // and older APIs simply ignore the field. Safety replies are
+        // never sent back.
+        val history = messages.takeLast(10).filter { !it.isSafety }
+            .map { ChatMessage(if (it.fromUser) "user" else "assistant", it.text) }
         messages.add(Message(text, fromUser = true))
         ChatState.save()
         scope.launch {
             try {
-                val resp = api.chat(text)
+                val resp = api.chat(text, history)
                 messages.add(Message(resp.reply, fromUser = false, isSafety = resp.safety_flag))
                 speak(resp.reply)
                 // Chat can create reminders — keep their alarms in step

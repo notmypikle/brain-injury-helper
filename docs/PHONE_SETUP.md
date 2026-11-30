@@ -58,6 +58,43 @@ export BIH_API_KEY="choose-a-long-random-string"
 ```
 then put the same string in the app's Settings → API key.
 
+## Optional — give B.I.H. a bigger brain (local AI model, free)
+Out of the box B.I.H. understands commands (reminders, notes, routines).
+For free-flowing conversation — more like Claude or Copilot — it can use
+a small AI model that runs ON your phone. Nothing is sent to the
+internet; the models are free.
+
+1. In Termux, install Ollama (the program that runs local models):
+   ```bash
+   pkg install ollama
+   ```
+   (If `pkg` doesn't have it on your Termux version, see
+   https://ollama.com/download/linux — the arm64 build works in Termux.)
+2. Download a small model (pick ONE — smaller = faster on a phone):
+   ```bash
+   ollama pull llama3.2:3b
+   ```
+   Other good phone-sized choices: `qwen2.5:1.5b` (fastest),
+   `phi3.5:mini`, `gemma2:2b`.
+3. Start the model server (leave it running, like the API):
+   ```bash
+   ollama serve &
+   ```
+4. Tell the B.I.H. API to use it, then restart the API:
+   ```bash
+   export BIH_LLM_MODEL="llama3.2:3b"
+   ```
+   (Add that line to `~/.termux/boot/start-bih.sh` before the uvicorn
+   line so it survives restarts — and add `ollama serve &` there too.)
+
+That's it. Chat now answers open questions in short, calm sentences.
+Commands like "remind me to…" still run locally and instantly, crisis
+messages still get the emergency reply first, and if the model server
+is off, B.I.H. simply answers the old way — nothing breaks.
+
+Note: models use a few GB of storage and are slow on older phones —
+a reply may take 10–60 seconds. That's normal for on-device AI.
+
 ## Troubleshooting
 | Symptom | Fix |
 |---|---|
