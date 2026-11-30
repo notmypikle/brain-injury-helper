@@ -16,3 +16,11 @@
 - Lost or stolen phone (app lock, encrypted storage)
 - API key leakage (Android Keystore)
 - Prompt injection from web content (domain allowlist)
+- Shoulder-surfing via the lock screen — reminder notifications show only
+  "Open B.I.H. to view" until the phone is unlocked (added 2026-11-30)
+- Plain HTTP off-device — the app only allows cleartext to this-device
+  addresses (127.0.0.1 / 10.0.2.2); anything remote must use https
+  (added 2026-11-30)
+- Keyless server — the Settings screen "Check server safety" button warns
+  if the API has no key, since any app on the phone could then reach it
+  (added 2026-11-30)

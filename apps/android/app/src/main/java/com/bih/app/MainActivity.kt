@@ -96,7 +96,7 @@ fun AppNav(api: ApiClient, settings: SettingsStore) {
             composable("notes") { NotesScreen(api) }
             composable("routines") { RoutinesScreen(api) }
             composable("forms") { FormsScreen(api, onOpenSignature = { nav.navigate("signature") }) }
-            composable("settings") { SettingsScreen(settings) }
+            composable("settings") { SettingsScreen(settings, api) }
             composable("signature") {
                 SignatureScreen(SignatureStore(nav.context), onBack = { nav.popBackStack() })
             }

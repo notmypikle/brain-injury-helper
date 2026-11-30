@@ -31,7 +31,7 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 | # | Issue | Sev | Status | Resolution |
 |---|---|---|---|---|
 | S1 | API open to anyone on the network | 🟠 | ✅ | Optional `BIH_API_KEY` + `X-API-Key` header (constant-time comparison). Mandatory key once deployed off-device. |
-| S2 | Traffic unencrypted (plain HTTP on LAN) | 🟠 | 📋 | Termux/local use is loopback-only. Production: TLS via reverse proxy (Caddy/nginx) or Android Keystore-pinned cert. Never expose plain HTTP to the internet. |
+| S2 | Traffic unencrypted (plain HTTP on LAN) | 🟠 | 🛡️ | App-side hardened 2026-11-30: network security config allows cleartext ONLY to 127.0.0.1/localhost/10.0.2.2; the Settings screen blocks saving a non-loopback `http://` address. Remaining: TLS (Caddy/nginx reverse proxy) before any off-device deployment. Never expose plain HTTP to the internet. |
 | S3 | Database readable if phone is stolen | 🔴 | 🛡️ | Partially mitigated today: Android full-disk encryption (default on all modern phones with a lock screen) protects `bih.db`, and the app's on-device secrets are Keystore-encrypted (S4). Phase 4 adds SQLCipher + app lock as belt-and-braces. |
 | S4 | API keys stored insecurely on device | 🟠 | ✅ | API key and cached profile encrypted with the Android Keystore (hardware-backed, non-extractable AES-256-GCM). Never in code, never in git. |
 | S5 | Prompt injection via web content or notes fed to LLM | 🟠 | 🛡️ | Domain allowlist planned; treat all stored text as untrusted context; system prompt hardening when LLM is wired in. |
@@ -46,6 +46,8 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 | S14 | Legal paperwork feature mistaken for legal advice (unauthorized practice of law; user relies on wrong info) | 🟠 | 🛡️ | User-requested (Nov 2026). Hard rule: B.I.H. provides LETTERS and plain-language information only, never case-specific advice. Every legal template carries "not legal advice" + points to free qualified help (enforced by a test). No jurisdiction-specific legal claims anywhere. Same pattern as the medical disclaimer. |
 | S15 | "Read this screen" could speak private content aloud where others can hear | 🟡 | 🛡️ | User-requested 2026-11-11. Read-aloud is OFF by default and only ever starts from the user's deliberate tap; password fields are never read; the screen text is never stored or sent (memory only, service makes no network calls). |
 | S16 | Cast/mirroring abuse vector (real-world: cast/media notifications can expose what a person is watching to other people's devices on the same network) | 🔴 | 🛡️ | B.I.H. itself: NO cast/mirroring/media-session capability anywhere in the codebase, and smart-home/cast features are OFF the roadmap unless explicitly requested (JARVIS_VISION.md). |
+| S17 | Medical reminder text readable on the lock screen (e.g. "take my seizure meds" visible to anyone holding the locked phone) | 🟠 | ✅ | Security review 2026-11-30, fixed same day: reminder notifications are VISIBILITY_PRIVATE with a redacted public version ("Open B.I.H. to view"); new notification channel `reminders-private` has lockscreenVisibility PRIVATE (old channels deleted). |
+| S18 | Keyless API server exposes all data to any app on the phone (loopback is not an inter-app boundary on Android) | 🟠 | 🛡️ | Settings screen has a "Check server safety" button: probes a protected endpoint WITHOUT the key; 401 = protected, 200 = warns the user to set BIH_API_KEY (phone setup guide shows how). |
 
 ## 3. INSTALLATION ISSUES
 

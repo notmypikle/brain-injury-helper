@@ -18,6 +18,9 @@ class ApiClient(private val settings: SettingsStore) {
 
     class ApiException(message: String) : Exception(message)
 
+    // Result of the settings-screen safety check.
+    enum class ServerKeyStatus { PROTECTED, KEYLESS, UNREACHABLE, UNKNOWN }
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -146,4 +149,25 @@ class ApiClient(private val settings: SettingsStore) {
         call("/paperwork/documents") { json.decodeFromString(it) }
 
     suspend fun deleteDocument(id: Int): Unit = call("/paperwork/documents/$id", "DELETE") { }
+
+    // Security check (review 2026-11-30): asks for a protected endpoint
+    // WITHOUT the API key. A 401 means the server requires a key; a 200
+    // means it is KEYLESS — and on Android loopback is not an inter-app
+    // boundary, so any installed app could then read or delete everything.
+    suspend fun serverKeyStatus(): ServerKeyStatus = withContext(Dispatchers.IO) {
+        try {
+            val probe = Request.Builder()
+                .url(settings.apiUrl.trimEnd('/') + "/notes")
+                .build()
+            http.newCall(probe).execute().use { resp ->
+                when (resp.code) {
+                    401 -> ServerKeyStatus.PROTECTED
+                    200 -> ServerKeyStatus.KEYLESS
+                    else -> ServerKeyStatus.UNKNOWN
+                }
+            }
+        } catch (e: Exception) {
+            ServerKeyStatus.UNREACHABLE
+        }
+    }
 }

@@ -3,7 +3,23 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-11-11
+Last updated: 2026-11-30
+
+## 🔒 Security review round 2 (2026-11-30)
+Full-repo security + privacy review (13 existing protections verified still
+working — API-key auth on all endpoints, Keystore encryption, no sensitive
+logging, autofill/accessibility safeguards, no injection flaws). Three fixes
+shipped (risks S2, S17, S18):
+1. **Lock-screen privacy:** reminder notifications (which can contain
+   medical text) now show only "Open B.I.H. to view" until the phone is
+   unlocked — new `reminders-private` notification channel.
+2. **No cleartext off-device:** plain HTTP now works ONLY to this phone
+   (127.0.0.1) or the emulator (10.0.2.2); the Settings screen blocks
+   saving a remote http:// address and suggests https.
+3. **Keyless-server warning:** new "Check server safety" button in Settings
+   — tells the user if their API has no key set (any app on the phone could
+   then read/delete data; phone setup guide shows the fix).
+Pending: user installs the new APK (CI build from the apk branch).
 
 ## 🏆 Milestone: ASSISTANT BRAIN VERIFIED ON DEVICE (2026-11-11)
 The phrase test PASSED: "remind me to drink water in 30 minutes" got a

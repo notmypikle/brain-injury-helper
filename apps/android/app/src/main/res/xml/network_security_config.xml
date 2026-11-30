@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Privacy rule (security review 2026-11-30, risk S2): B.I.H. talks to its
+  API over plain HTTP ONLY when the API is on this same device (Termux on
+  127.0.0.1) or the emulator host (10.0.2.2) — traffic that never leaves
+  the phone. Everywhere else cleartext is BLOCKED, so a LAN address like
+  http://192.168.x.x can no longer leak the API key or medical profile to
+  the local network. For an API on another machine, use https (e.g. Caddy
+  or a reverse proxy with TLS).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
