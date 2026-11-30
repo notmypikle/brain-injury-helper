@@ -3,7 +3,6 @@ package com.bih.app.notifications
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
@@ -25,14 +24,8 @@ class ReminderWorker(
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return Result.success()
 
-        val notification = NotificationCompat.Builder(applicationContext, ReminderScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("Reminder")
-            .setContentText(text)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
-        NotificationManagerCompat.from(applicationContext).notify(id, notification)
+        NotificationManagerCompat.from(applicationContext)
+            .notify(id, ReminderScheduler.reminderNotification(applicationContext, text))
         return Result.success()
     }
 

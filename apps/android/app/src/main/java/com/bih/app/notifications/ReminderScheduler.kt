@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -21,14 +22,17 @@ import java.util.concurrent.TimeUnit
 // All work happens on the device — reminders never leave the phone.
 object ReminderScheduler {
 
-    // Channel sound is locked once created — v0.1.16 migrates to a new
-    // channel so reminders RING (user test 2026-11-11: the notification
-    // popped up silently because the phone's notification sound was off;
-    // alarm audio plays even then).
-    const val CHANNEL_ID = "reminders-alarm"
+    // Channel settings are locked once created — v0.1.17 migrates to a new
+    // channel so reminder text is HIDDEN on the lock screen (security review
+    // 2026-11-30: medical reminders like "take my seizure meds" were readable
+    // by anyone holding the locked phone). Old channels are removed below.
+    const val CHANNEL_ID = "reminders-private"
+    private val OLD_CHANNEL_IDS = listOf("reminders-alarm", "reminders")
     private const val WORK_PREFIX = "reminder-"
 
     fun ensureChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        OLD_CHANNEL_IDS.forEach { manager?.deleteNotificationChannel(it) }
         val channel = NotificationChannel(
             CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_HIGH,
         ).apply {
@@ -44,9 +48,31 @@ object ReminderScheduler {
                     .build(),
             )
             enableVibration(true)
+            // Show only the redacted public version on the lock screen.
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
         }
-        context.getSystemService(NotificationManager::class.java)
-            ?.createNotificationChannel(channel)
+        manager?.createNotificationChannel(channel)
+    }
+
+    // One builder for both reminder paths (exact alarm + WorkManager) so the
+    // privacy behaviour can't drift between them. The full text shows only
+    // on the UNLOCKED phone; the lock screen gets the redacted version.
+    fun reminderNotification(context: Context, text: String): android.app.Notification {
+        val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("Reminder")
+            .setContentText("Open B.I.H. to view")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("Reminder")
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .build()
     }
 
     // Exact alarms need a user grant on Android 12+ (SCHEDULE_EXACT_ALARM).
