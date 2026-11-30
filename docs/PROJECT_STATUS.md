@@ -5,6 +5,22 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-11-30
 
+## 🧠 Optional local AI brain — Ollama bridge (2026-11-30)
+USER REQUEST: "I want B.I.H. chat to feel more like a Grok bot or Copilot
+or Claude… free models on the internet." Built: `services/api/app/llm.py`
+bridges free-form chat to a LOCAL model server (Ollama on the same phone,
+default 127.0.0.1:11434). OPT-IN via `BIH_LLM_MODEL` — unset means the
+rule-based assistant answers exactly as before. Design rules: tool-use
+intents (reminders/notes/routines) always win over the LLM; crisis
+detection always runs first; if the model is off, slow or down, the
+rule-based fallback answers (risk P9); NOTHING is stored server-side and
+no database content is ever sent to the model (risks S5/S10, enforced by
+tests). The Android app now sends recent conversation as history
+(forward-compatible — used when the API accepts it; ignored harmlessly
+otherwise). Setup for the phone: docs/PHONE_SETUP.md "give B.I.H. a
+bigger brain". Suggested phone models: llama3.2:3b, qwen2.5:1.5b,
+phi3.5:mini, gemma2:2b. 7 new tests in tests/test_llm.py.
+
 ## 🔒 Security review round 2 (2026-11-30)
 Full-repo security + privacy review (13 existing protections verified still
 working — API-key auth on all endpoints, Keystore encryption, no sensitive

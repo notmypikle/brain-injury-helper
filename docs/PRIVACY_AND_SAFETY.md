@@ -2,7 +2,10 @@
 
 ## Principles
 1. Local-first storage
-2. Explicit consent before any cloud LLM use
+2. Explicit consent before any cloud LLM use — the optional AI brain
+   (added 2026-11-30) is a LOCAL model (Ollama) running on the user's own
+   device, off by default; no chat text leaves the device, ever, unless
+   the user deliberately points BIH_LLM_URL somewhere else
 3. Encryption in transit and at rest
 4. Least-privilege Android permissions, requested only when needed
 5. User can export, delete, and wipe all data

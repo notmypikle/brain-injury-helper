@@ -21,7 +21,7 @@ Status: ✅ shipped · 🔨 built, testing · 🗺️ planned · ⛔ blocked/con
 
 | J.A.R.V.I.S. can… | Movie moment | B.I.H. today | Path |
 |---|---|---|---|
-| Talk naturally, free-form | Every scene | 🗺️ Rule-based assistant shipped; real conversation needs on-device AI | Gemini Nano/LiteRT (on-device AI chat, part 2) |
+| Talk naturally, free-form | Every scene | 🔨 Ollama bridge (2026-11-30): opt-in local model (Llama 3.2 / Phi-3.5 / Qwen 2.5) answers free-form chat with conversation history; rule-based tool-use still wins for actions; graceful fallback when the model is off | Install Ollama on the phone (docs/PHONE_SETUP.md), then tune the persona prompt |
 | Wake on his name | "J.A.R.V.I.S.?" | ⛔ True wake words are phone-maker only; always-on mic breaks our privacy model | ✅ Built instead: default-assistant gesture + Quick Settings tile. Revisit if Android opens wake words |
 | Remind proactively | "Sir, your 3 o'clock…" | ✅ Reminders with exact on-time alarms (v0.1.10) | Done |
 | Read & explain anything on screen | Tony browses holo-files | 🔨 Read-this-screen with controls + folders (v0.1.7–8); explaining needs the on-device LLM | LLM "explain simply" button on the reader |
@@ -33,14 +33,14 @@ Status: ✅ shipped · 🔨 built, testing · 🗺️ planned · ⛔ blocked/con
 | Call/message people | "Get me Pepper." | 🗺️ | Assistant intent → opens the phone/message app with confirmation first |
 | Warn of danger | Threat detection | ✅ Crisis detection (always runs first) + calm mode for overload | Keep sharpening |
 | Run diagnostics on himself | Suit status reports | 🗺️ | "Self-check" command: is my brain (API) up, storage OK, backups? |
-| Look anything up | Instant knowledge | 🗺️ | On-device LLM first; optional web lookup later — privacy decision with the user |
+| Look anything up | Instant knowledge | 🔨 | Local LLM bridge exists (2026-11-30) — the model answers from its own knowledge; optional web lookup later — privacy decision with the user |
 | Translate languages | — | 🗺️ | On-device ML Kit translation fits the privacy model |
 | Tell voices apart | Party scenes | 🗺️ Phase 5+ | On-device diarization (Pyannote) — who-said-what conversation notes |
 | Dry humor & personality | "Sir, I'm going to have to ask you to exit the donut." | 🗺️ | Warmth yes, sass carefully — calm and clarity first for our users |
 | Control the house/suit | Lab, suit deployment | 🗺️ | Phone-level: open apps, start calls, toggle flashlight — via intents, always confirmed |
 | Manage the smart home | Mansion lighting, security | ⛔ OFF by project decision: cast/mirroring abuse is a real-world vector (risk S16) — no smart-home or cast features unless explicitly requested | n/a |
 | Real-time tactical support | Live data mid-mission | 🗺️ | In-the-moment help during appointments/forms: the overload helper + "what does this mean?" while it's on screen |
-| Strategic advice | Battle scenario analysis | 🗺️ | "Help me think this through" — pros/cons walkthroughs, one small step at a time (needs on-device LLM) |
+| Strategic advice | Battle scenario analysis | 🔨 | "Help me think this through" — pros/cons walkthroughs, one small step at a time (possible via the local LLM bridge; add a dedicated calm prompt) |
 | Remote-control many suits at once | Coordinated suit fleets | 🗺️ | Multi-device (phone + tablet) — would need end-to-end-encrypted sync; big privacy decision, user decides |
 | Self-diagnostics with alerts | Suit status warnings | 🗺️ | Self-check command + gentle alerts ("my brain stopped — tap here to restart") |
 
