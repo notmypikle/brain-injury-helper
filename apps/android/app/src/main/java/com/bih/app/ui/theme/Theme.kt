@@ -1,10 +1,13 @@
 package com.bih.app.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // GREEN ON PURPOSE (2026-11-11): green is the brain-injury awareness
@@ -31,11 +34,21 @@ private val BihTypography = Typography(
     titleLarge = Typography().titleLarge.copy(fontSize = 24.sp),
 )
 
+// Modern, friendly corners (2026-11-30 visual polish). `medium` is what
+// Cards use app-wide — one change softens every screen at once.
+private val BihShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
 @Composable
 fun BihTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = BihGreen,
         typography = BihTypography,
+        shapes = BihShapes,
         content = content,
     )
 }
