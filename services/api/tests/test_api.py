@@ -148,14 +148,58 @@ def test_api_key_required_when_configured(client, monkeypatch):
 
 def test_reminder_accepts_friendly_times(client):
     # User feedback 2026-11-11: typing "6:30 p.m." got a 422. Never again.
+    # (Times now carry seconds — bug fix 2026-11-30: "in 1 minute" used to
+    # fire up to 59s early because seconds were truncated.)
     r = client.post("/reminders", json={"text": "meds", "due_at": "6 pm"})
-    assert r.status_code == 201 and r.json()["due_at"].endswith("T18:00")
+    assert r.status_code == 201 and r.json()["due_at"].endswith("T18:00:00")
     r = client.post("/reminders", json={"text": "meds", "due_at": "6:30 p.m."})
-    assert r.status_code == 201 and r.json()["due_at"].endswith("T18:30")
+    assert r.status_code == 201 and r.json()["due_at"].endswith("T18:30:00")
     r = client.post("/reminders", json={"text": "stretch", "due_at": "in 30 minutes"})
     assert r.status_code == 201
+    assert r.json()["due_at"].count(":") == 2  # seconds preserved
     r = client.post("/reminders", json={"text": "bins", "due_at": "tomorrow at 9 am"})
-    assert r.status_code == 201 and r.json()["due_at"].endswith("T09:00")
+    assert r.status_code == 201 and r.json()["due_at"].endswith("T09:00:00")
+
+
+def test_reminder_tomorrow_is_not_the_day_after(client, monkeypatch):
+    """Bug fix 2026-11-30: at 6:30 pm, 'tomorrow at 9 am' used to roll
+    forward twice and land TWO days out."""
+    from datetime import datetime as real_datetime
+
+    from app import assistant
+
+    class FakeDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 30, 18, 30)  # 6:30 pm
+
+    monkeypatch.setattr(assistant, "datetime", FakeDatetime)
+    r = client.post("/chat", json={"message": "remind me to take meds tomorrow at 9 am"})
+    assert r.status_code == 200
+    due = client.get("/reminders").json()[0]["due_at"]
+    assert due == "2026-12-01T09:00:00"  # tomorrow, not Dec 2
+
+
+def test_reminder_advertised_format_tomorrow_9am(client):
+    """Bug fix 2026-11-30: the 422 error message itself suggests
+    'tomorrow 9 am' — but that exact string was rejected."""
+    r = client.post("/reminders", json={"text": "bins", "due_at": "tomorrow 9 am"})
+    assert r.status_code == 201
+    assert r.json()["due_at"].endswith("T09:00:00")
+
+
+def test_reminder_today_format(client):
+    r = client.post("/reminders", json={"text": "call", "due_at": "today 11:59 pm"})
+    assert r.status_code == 201
+    assert r.json()["due_at"].endswith("T23:59:00")
+
+
+def test_reminder_date_only_defaults_to_morning(client):
+    """Bug fix 2026-11-30: a bare date was accepted but the Android
+    scheduler couldn't parse it — the reminder would never fire."""
+    r = client.post("/reminders", json={"text": "check", "due_at": "2026-12-01"})
+    assert r.status_code == 201
+    assert r.json()["due_at"] == "2026-12-01T09:00"
 
 
 def test_friendly_time_error_message_is_helpful(client):

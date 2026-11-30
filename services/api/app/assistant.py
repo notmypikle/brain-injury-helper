@@ -73,8 +73,15 @@ def parse_due(text: str) -> datetime | None:
     if not t:
         return None
     t = re.sub(r"(?i)\b([ap])\.m\.", r"\1m", t)  # p.m. → pm
+    # Bug fix 2026-11-30: the Today screen itself suggests "tomorrow 9 am"
+    # but the bare time after tomorrow/today was rejected (422). Normalize
+    # it to the "at" form the time engine understands.
+    m = re.match(r"(?i)^(tomorrow|today)\s+(.+)$", t)
+    if m:
+        t = f"{m.group(1)} at {m.group(2)}"
+    t = re.sub(r"(?i)\btoday\b", "", t).strip()  # "today" = no date change
     # Reuse the assistant's time engine; a bare '6 pm' parses as 'at 6 pm'.
-    if not re.match(r"(?i)^(in |at |tomorrow|today)", t):
+    if not re.match(r"(?i)^(in |at |tomorrow)", t):
         t = f"at {t}"
     due, leftover = _extract_time(t)
     if due is None or leftover.strip(" ,.-"):
@@ -139,7 +146,7 @@ def _reminder_intent(message: str, conn: sqlite3.Connection) -> str | None:
             f'Okay — "{task}". When should I remind you? '
             'For example: "in 30 minutes" or "at 6 pm".'
         )
-    db.add_reminder(conn, task, due.strftime("%Y-%m-%dT%H:%M"))
+    db.add_reminder(conn, task, due.strftime("%Y-%m-%dT%H:%M:%S"))
     return f"Done! I'll remind you to {task} — {_friendly_time(due)}."
 
 
@@ -166,7 +173,10 @@ def _extract_time(text: str) -> tuple[datetime | None, str]:
             hour = 0
         if hour <= 23 and minute <= 59:
             due = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-            if due <= now:
+            # Bug fix 2026-11-30: don't roll forward when "tomorrow" is
+            # also present — the tomorrow step below already moves the
+            # date, so rolling here too scheduled TWO days out.
+            if due <= now and not TOMORROW_RE.search(text):
                 due += timedelta(days=1)
             text = (text[: m.start()] + text[m.end():]).strip()
 

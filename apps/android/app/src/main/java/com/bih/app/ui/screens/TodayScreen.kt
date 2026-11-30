@@ -31,10 +31,13 @@ fun TodayScreen(api: ApiClient, onOpenCalm: () -> Unit) {
         scope.launch {
             try {
                 reminders = api.listReminders()
+                // Keep the phone's notifications in step RIGHT AWAY —
+                // bug fix 2026-11-30: this used to run only if the
+                // routines call below also succeeded, so one failed
+                // request could leave a saved reminder with no alarm.
+                ReminderScheduler.scheduleAll(context, reminders)
                 routines = api.listRoutines()
                 error = null
-                // Keep the phone's notifications in step with the list.
-                ReminderScheduler.scheduleAll(context, reminders)
             } catch (e: ApiClient.ApiException) {
                 error = e.message
             }

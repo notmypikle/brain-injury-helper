@@ -5,6 +5,20 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-11-30
 
+## 🐛 Bug-fix round 1 (2026-11-30)
+Deep code review found 13 real defects (no user reports — proactive hunt).
+Highlights, all fixed: "remind me … tomorrow at 9 am" scheduled TWO days
+out; "in 1 minute" fired up to 59s early; exact alarms died on phone
+reboot (new boot receiver re-arms them); deleted reminders could still
+ring; "2026-12-01" date-only reminders silently never fired (default to
+9 am now); autofill confirmations were dropped by Android (wrong result
+key — fills never happened!); slow local-model replies (up to 60s) hit
+the app's 30s timeout; clearing a profile field didn't clear it; blank
+form answers resurrected old profile values; chat multi-delete left stale
+selection; the Today screen could skip scheduling if routines failed to
+load; the advertised "tomorrow 9 am" format was itself rejected (422).
+Plus the ChatScreen import build break (PR #40). 5 new API tests.
+
 ## 🎨 Visual polish (2026-11-30)
 USER REQUEST: "we need to address the look of B.I.H." — direction chosen:
 more polished & modern. Chat is now real chat BUBBLES (mine on the right

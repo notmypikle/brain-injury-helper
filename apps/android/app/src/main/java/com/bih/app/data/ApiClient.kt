@@ -23,7 +23,10 @@ class ApiClient(private val settings: SettingsStore) {
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        // 75s read: the optional local LLM may take up to 60s on a phone
+        // (BIH_LLM_TIMEOUT) — the app must not give up first (bug fix
+        // 2026-11-30: a valid slow reply was shown as "can't reach").
+        .readTimeout(75, TimeUnit.SECONDS)
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -129,6 +132,9 @@ class ApiClient(private val settings: SettingsStore) {
         call("/profile", "PUT", json.encodeToString(ProfileUpdate.serializer(), ProfileUpdate(fields))) {
             parseProfile(it)
         }.also { settings.profileCache = it }
+
+    // Clearing a field = deleting it (blank values are never stored).
+    suspend fun deleteProfileField(key: String): Unit = call("/profile/$key", "DELETE") { }
 
     suspend fun getTemplates(): List<PaperworkTemplate> =
         call("/paperwork/templates") { json.decodeFromString(it) }

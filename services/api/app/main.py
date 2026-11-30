@@ -198,7 +198,12 @@ def _parse_due_at(due_at: str) -> str:
     (user feedback 2026-11-11: raw ISO caused a 422 in real use).
     Returns the normalized naive-local ISO string."""
     try:
-        datetime.fromisoformat(due_at)
+        parsed = datetime.fromisoformat(due_at)
+        # Bug fix 2026-11-30: a bare date ("2026-12-01") is valid ISO but
+        # the Android scheduler can't parse it — the reminder would NEVER
+        # fire. Default a date-only value to 9:00 in the morning.
+        if "T" not in due_at:
+            return parsed.strftime("%Y-%m-%d") + "T09:00"
         return due_at
     except ValueError:
         pass
@@ -209,7 +214,7 @@ def _parse_due_at(due_at: str) -> str:
             detail="I didn't understand that time. Try \"6 pm\", "
                    "\"in 30 minutes\", \"tomorrow 9 am\", or 2026-11-11T18:00.",
         )
-    return friendly.strftime("%Y-%m-%dT%H:%M")
+    return friendly.strftime("%Y-%m-%dT%H:%M:%S")
 
 
 @app.post("/reminders", response_model=Reminder, status_code=201,
