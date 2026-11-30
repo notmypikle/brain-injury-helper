@@ -27,9 +27,12 @@ monetization must never exploit the user. Ethical pricing is the brand.*
 - **Grant funding**: brain-injury nonprofits and health-innovation grants fund assistive tech. Apply once MVP is live with real users.
 
 ## COST SIDE
-- AI is the main variable cost — use the per-message cost model (see companion project's cost-modeling doc for the method). Budget model on Free, better model on Plus.
+- AI cost is now $0 on-device: the local Ollama bridge (2026-11-30) runs
+  free models on the user's own phone — no provider bill, ever. Cloud
+  models stay opt-in-only; if a Plus tier ever uses a bigger cloud model,
+  use the per-message cost model (companion project's cost-modeling doc).
 - Voice is free: on-device STT/TTS (see docs/VOICE_AND_PRODUCTION.md).
-- Target: Free user ≈ $0.30/mo cost, Plus revenue covers ~15 free users each.
+- Target: Free user ≈ $0/mo on-device; Plus revenue funds development.
 
 ## LAUNCH SEQUENCE
 1. Free MVP on Play Store → grow users + collect feedback

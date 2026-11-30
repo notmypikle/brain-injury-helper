@@ -75,10 +75,11 @@ phone's main.py (fixed via git reset --hard origin/main).
 | Area | Status | Notes |
 |---|---|---|
 | Phase 0 — scaffolding, health check, SQLite, privacy doc | ✅ Done | |
-| Phase 1 — chat, notes, reminders, routines | ✅ Done | 12 tests passing |
-| Phase 2 — Android app | ✅ Coded | All screens, voice, notifications, autofill; pending first build + on-device test |
-| Phase 3 — voice, paperwork, export | 🔶 Mostly done | Voice (mic + TTS on Chat), paperwork wizard + export all built; needs on-device testing |
-| Phase 4 — encryption at rest, export/delete, local LLM | 🔶 Partial | `GET /export` + `DELETE /data` done; encryption at rest + local LLM pending |
+| Phase 1 — chat, notes, reminders, routines | ✅ Done | 50+ tests passing |
+| Phase 2 — Android app | ✅ On device | All screens, voice, notifications, autofill; running on the user's phone since 2026-11-10 |
+| Phase 3 — voice, paperwork, export | ✅ Done | Voice (mic + TTS), paperwork wizard + checklists + export all on device |
+| Phase 4 — encryption at rest, export/delete, local LLM | 🔶 Partial | `GET /export` + `DELETE /data` done; **local LLM bridge done 2026-11-30** (opt-in Ollama, PR #35); encryption at rest (SQLCipher/app lock) still pending |
+| Security hardening | ✅ Round 2 done | Lock-screen redaction, cleartext lockdown, keyless-server warning (PR #34, 2026-11-30) |
 | Calm mode ("Too much" button) | ✅ On device | v0.1.4 installed 2026-11-11; user verified the Calm screen: "perfect" |
 
 ## User ideas log (things the user asked for — keep building on these)
