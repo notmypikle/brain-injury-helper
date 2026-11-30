@@ -8,8 +8,9 @@ from datetime import datetime
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
+from typing import Literal
 
-from . import assistant, calm, db, paperwork
+from . import assistant, calm, db, llm, paperwork
 
 app = FastAPI(title="BIH API", version="0.4.0")
 
@@ -44,8 +45,18 @@ CRISIS_REPLY = (
 )
 
 
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    # Recent conversation sent by the app, forwarded ONLY to the optional
+    # local LLM (llm.py, off by default) so replies have context. Never
+    # stored — the API keeps no chat history (privacy, risk S5).
+    # Capped so a long chat can't grow the request without bound.
+    history: list[ChatMessage] = Field(default_factory=list, max_length=20)
 
 
 class ChatResponse(BaseModel):
@@ -112,9 +123,14 @@ def chat(req: ChatRequest):
     if CRISIS_PATTERN.search(req.message):
         return ChatResponse(reply=CRISIS_REPLY, safety_flag=True)
     # Real local assistant (replaced the placeholder echo after user
-    # feedback 2026-11-10). Uses notes/reminders/routines; no network.
+    # feedback 2026-11-10). Uses notes/reminders/routines; the optional
+    # local LLM gets the app-sent history for context — never stored.
     with closing(db.connect()) as conn:
-        return ChatResponse(reply=assistant.respond(req.message, conn))
+        return ChatResponse(
+            reply=assistant.respond(
+                req.message, conn, history=[m.model_dump() for m in req.history]
+            )
+        )
 
 
 def _valid_folder(folder: str) -> bool:

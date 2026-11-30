@@ -105,15 +105,22 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
     return None
 
 
-def respond(message: str, conn: sqlite3.Connection) -> str:
-    """Turn a user message into a helpful reply, using local features."""
+def respond(
+    message: str,
+    conn: sqlite3.Connection,
+    history: list[dict] | None = None,
+) -> str:
+    """Turn a user message into a helpful reply, using local features.
+
+    history: recent conversation sent by the app (optional) — forwarded
+    only to the local LLM for context, never stored."""
     reply = match_intent(message, conn)
     if reply is not None:
         return reply
     # Optional local LLM (llm.py — opt-in via BIH_LLM_MODEL) for free-form
     # conversation. Nothing is stored server-side, and if the model is off
     # or unreachable we fall back to the rule-based reply (risk P9).
-    return llm.chat(message) or _fallback()
+    return llm.chat(message, history) or _fallback()
 
 
 def fallback_reply() -> str:
