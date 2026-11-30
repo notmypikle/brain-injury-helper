@@ -15,16 +15,17 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 |---|---|---|---|---|
 | P1 | SQLite write contention (two requests write at once) | 🟡 | 🛡️ | SQLite serializes writes; single-user app makes collisions rare. If we ever go multi-user, migrate to PostgreSQL. |
 | P2 | Reminder times stored without timezone | 🟠 | 🛡️ | API validates ISO 8601 (422 on invalid). Offset preferred; naive values treated as user's local time. Android app should send local time + offset. |
-| P3 | Crisis regex false negatives (misspellings, other languages) | 🔴 | 🛡️ | Regex is a backstop only. Phase 3+ adds LLM-based detection layer. Never rely on regex alone; emergency button always visible in UI regardless. |
+| P3 | Crisis regex false negatives (misspellings, other languages) | 🔴 | 🛡️ | Regex is a backstop only and ALWAYS runs first — the crisis reply must never wait on a model. Now that the local LLM bridge exists (2026-11-30), a future "second opinion" layer is possible, but it may only ADD detection, never gate the regex. Emergency button always visible in UI regardless. |
 | P4 | Crisis regex false positives (e.g. quoting a song lyric) | 🟡 | 🛡️ | Reply is caring but non-blocking — user can keep chatting. Acceptable tradeoff: over-trigger beats under-trigger. |
 | P5 | Speech recognition errors for users with speech impairments | 🔴 | 🛡️ | Mitigations built: text input always equally available; mic transcript lands in the text box for review before sending (never auto-sent). Still needs testing with real users in Phase 3 beta. |
 | P11 | Dictated audio could leave the device (default speech recognizer may be server-side), contradicting the privacy doc | 🟠 | ✅ | Found by security review 2026-11-10, fixed same day: mic requests on-device recognition (EXTRA_PREFER_OFFLINE) and warns the user first if the device can't do it. |
 | P6 | Dependency supply-chain break (package yanked/vulnerable) | 🟡 | ✅ | Versions pinned in requirements.txt. Re-run pip audit before releases; Dependabot on GitHub. |
-| P7 | Unbounded database growth (notes/reminders forever) | 🟡 | 📋 | Phase 4 export + user-controlled deletion already planned; add DB size to /health later. |
+| P7 | Unbounded database growth (notes/reminders forever) | 🟡 | 🛡️ | Per-item delete + multi-delete shipped; `GET /export` + `DELETE /data` give full export/wipe. Remaining: DB size on /health. |
 | P8 | Breaking API changes during Android development | 🟡 | 🛡️ | Pydantic models version responses; API versioned (v0.3.0); add `/v1/` prefix before public release. |
 | P9 | LLM provider outage once wired in | 🟠 | ✅ | Built in from day one (2026-11-30): the LLM is a LOCAL opt-in model (Ollama), and if it's off/unreachable/slow the rule-based assistant answers instead — reminders, notes, routines and all other features never depend on the model. |
 | P10 | Memory leak / unclosed DB connections | 🟡 | ✅ | All connections scoped via `closing()` context manager per request. |
 | P12 | Calm mode ("too much") could mask a real crisis — user says "it's too much, I want to die" and gets grounding steps instead of crisis help | 🔴 | 🛡️ | Crisis detection runs in main.py BEFORE the assistant (incl. the overload intent) and always wins — enforced by test (test_calm.py). Calm steps are non-blocking and never replace the crisis reply. |
+| P13 | Local LLM could confabulate ("hallucinate") — state wrong medical/legal-ish info confidently to a vulnerable user | 🟠 | 🛡️ | LLM bridge added 2026-11-30. Mitigations: persona prompt forbids medical/legal/financial advice and directs to professionals; facts that matter (reminders, notes, routines) are handled by deterministic code, never the model; replies are short and calm; README/privacy doc "not a medical provider" framing; the LLM is opt-in and off by default. Residual risk accepted and monitored — real-user testing will judge answer quality. |
 
 ## 2. SECURITY ISSUES
 
@@ -48,6 +49,7 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 | S16 | Cast/mirroring abuse vector (real-world: cast/media notifications can expose what a person is watching to other people's devices on the same network) | 🔴 | 🛡️ | B.I.H. itself: NO cast/mirroring/media-session capability anywhere in the codebase, and smart-home/cast features are OFF the roadmap unless explicitly requested (JARVIS_VISION.md). |
 | S17 | Medical reminder text readable on the lock screen (e.g. "take my seizure meds" visible to anyone holding the locked phone) | 🟠 | ✅ | Security review 2026-11-30, fixed same day: reminder notifications are VISIBILITY_PRIVATE with a redacted public version ("Open B.I.H. to view"); new notification channel `reminders-private` has lockscreenVisibility PRIVATE (old channels deleted). |
 | S18 | Keyless API server exposes all data to any app on the phone (loopback is not an inter-app boundary on Android) | 🟠 | 🛡️ | Settings screen has a "Check server safety" button: probes a protected endpoint WITHOUT the key; 401 = protected, 200 = warns the user to set BIH_API_KEY (phone setup guide shows how). |
+| S19 | Ollama model server could be exposed to the network (it has no auth of its own) | 🟠 | 🛡️ | Ollama binds 127.0.0.1 by default — keep it there (docs/PHONE_SETUP.md says so). BIH_LLM_URL defaults to loopback; pointing it off-device is a deliberate user choice that sends chat text to that machine — the docs warn to use only machines you own. Same rule as S2: never expose model or API ports to the internet. |
 
 ## 3. INSTALLATION ISSUES
 
@@ -55,11 +57,11 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 |---|---|---|---|---|
 | I1 | Wrong Python version (<3.10 breaks `X \| Y` types) | 🟡 | ✅ | README states Python 3.10+ requirement. |
 | I2 | pip install fails on Termux (native deps) | 🟡 | 🛡️ | All current deps are pure-Python wheels. Keep it that way; if a native dep is ever needed, document Termux pkg steps. |
-| I3 | Port 8000 already in use | ⚪ | 📋 | Document `--port` flag in README troubleshooting section. |
+| I3 | Port 8000 already in use | ⚪ | ✅ | Troubleshooting table in docs/PHONE_SETUP.md ("Port already in use" row). |
 | I4 | `uvicorn app.main:app` fails from wrong directory | ⚪ | 🛡️ | README shows `cd services/api` first; conftest.py handles path for tests. |
 | I5 | DB file created in unexpected location | ⚪ | 🛡️ | `BIH_DB_PATH` override documented; default is absolute path derived from the package, not cwd. |
 | I6 | Android build toolchain complexity (SDK, Gradle) | 🟡 | 🛡️ | Gradle/AGP versions pinned; CI build (GitHub Actions) compiles the app on every push/PR and caught 4 compile errors before any user saw them. |
-| I7 | Android 13+ blocks accessibility services for sideloaded APKs ("Restricted settings") | 🟠 | 📋 | User must allow it once: Settings → Apps → B.I.H. → ⋮ menu → "Allow restricted settings", then enable the service. Documented in apps/android/README.md. Gone once distributed via Play Store. |
+| I7 | Android 13+ blocks accessibility services for sideloaded APKs ("Restricted settings") | 🟠 | 🛡️ | Workaround VERIFIED on the user's Samsung phone 2026-11-11: Settings → Apps → B.I.H. → ⋮ menu → "Allow restricted settings", then enable the service. Documented in apps/android/README.md. Gone once distributed via Play Store. |
 | I8 | APK update installs fail ("App not installed" / installer errors) | 🟠 | 🛡️ | Likely cause: each CI build signs with a FRESH debug key, so Android refuses to update over a differently-signed install. Fix for users: uninstall the old B.I.H. first (WARNING: wipes app data — Keystore-encrypted chat/profile), then install the new APK. Also check GitHub artifacts download as .zip — extract the .apk before tapping. Proper fix planned: pin a persistent upload key in CI secrets. Reported by user 2026-11-10. |
 
 ## 4. OPERATIONAL ISSUES
@@ -73,7 +75,8 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 | O5 | App Store / Play review rejection | 🟡 | 📋 | Medical-adjacent claims are the risk: keep "not a medical provider" framing everywhere, no diagnostic claims in store listing. |
 | O6 | User data sovereignty questions (who owns the data?) | 🟡 | ✅ | Local-first: data lives on the user's device, deletable by deleting the app/DB. Written into PRIVACY_AND_SAFETY.md. |
 | O7 | Maintainer bus factor = 1 | 🟡 | 👁️ | Keep docs current (this file, plan, privacy doc) so a future contributor can pick up the project. |
-| O8 | Cost creep once LLM is wired in | 🟡 | 📋 | Adopt the cost-modeling approach from the companion project: per-message budget, cached fallbacks, local model option (Phase 4). |
+| O8 | Cost creep once LLM is wired in | 🟡 | ✅ | Solved by design 2026-11-30: the AI brain is a LOCAL free model (Ollama) — $0 per message, no API keys, no provider bill. Cloud models stay opt-in-only by project principle. |
+| O9 | On-device model strains the phone (GBs of storage, slow replies, battery) | 🟡 | 🛡️ | Phone-sized model list in docs/PHONE_SETUP.md (llama3.2:3b, qwen2.5:1.5b, phi3.5:mini, gemma2:2b); guide warns replies can take 10–60s; everything keeps working with the model off (P9). Tune model choice with real use. |
 
 ---
 

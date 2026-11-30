@@ -39,8 +39,13 @@ Set `BIH_API_URL` to point the CLI at a different API address.
 - `POST /chat` — the local assistant: sets reminders ("remind me to take
   meds at 6 pm"), saves notes ("remember that…"), reads your day ("what's
   on today"), looks things up ("when is my dentist?"), and walks through
-  routines — all on-device, no LLM. Crisis language still always gets the
-  crisis reply plus a `safety_flag` (see `docs/PRIVACY_AND_SAFETY.md`)
+  routines — all on-device. Optional: set `BIH_LLM_MODEL` (e.g.
+  `llama3.2:3b` via Ollama on the same device) and free-form questions
+  get conversational answers from a local model — still private, still
+  free; the rule-based commands always keep working (see
+  `docs/PHONE_SETUP.md` → "give B.I.H. a bigger brain"). Crisis language
+  always gets the crisis reply plus a `safety_flag`, before anything else
+  (see `docs/PRIVACY_AND_SAFETY.md`)
 - `POST /voice` — single round-trip for voice clients: transcript in,
   reply text out (device handles speech-to-text and text-to-speech
   on-device; see `docs/VOICE_AND_PRODUCTION.md`)
@@ -81,10 +86,13 @@ a drawn signature can be saved encrypted on-device in the Forms tab.
 
 All data is stored locally in SQLite (`bih.db` by default; override with
 `BIH_DB_PATH`). Set `BIH_API_KEY` to require an `X-API-Key` header on every
-endpoint except `/health`.
+endpoint except `/health`. Optional local AI brain: `BIH_LLM_MODEL` +
+`BIH_LLM_URL` (default `http://127.0.0.1:11434`, Ollama).
 
 ## Docs
 - `docs/PHONE_SETUP.md` — install and run everything on a phone, no computer
+- `docs/PROJECT_STATUS.md` — where the project stands (updated every session)
+- `docs/JARVIS_VISION.md` — the north star: J.A.R.V.I.S.-level capability map
 - `docs/VOICE_AND_PRODUCTION.md` — voice architecture + concept→production roadmap
 - `docs/MONETIZATION.md` — ethical pricing tiers and revenue plan
 - `docs/RISK_AND_ISSUE_MAP.md` — every known/theoretical issue + resolutions

@@ -52,3 +52,4 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 2. **When adding a feature:** add its new risks here in the same PR.
 3. **When an issue actually happens:** record what the map missed.
 4. **Severity guide:** 🔴 = can hurt a user or lose their data · 🟠 = breaks core function or exposes data · 🟡 = degraded experience · ⚪ = annoyance.
+5. **Date everything:** when an issue is found, fixed, or verified, write the date in the resolution (e.g. "fixed 2026-11-30"). Dated entries become the project's memory — future you (or a future maintainer) can tell what's fresh and what's stale at a glance.
