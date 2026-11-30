@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -29,6 +30,19 @@ object ReminderScheduler {
     const val CHANNEL_ID = "reminders-private"
     private val OLD_CHANNEL_IDS = listOf("reminders-alarm", "reminders")
     private const val WORK_PREFIX = "reminder-"
+    private const val PREF_SCHEDULED_IDS = "scheduled_reminder_ids"
+
+    // Re-arm reminders after a phone reboot (exact alarms don't survive).
+    // WorkManager retries with backoff because the API itself takes
+    // ~30–60s to auto-start in Termux after boot.
+    fun scheduleBootReschedule(context: Context) {
+        val work = OneTimeWorkRequestBuilder<BootRescheduleWorker>()
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "reminder-boot-reschedule", ExistingWorkPolicy.REPLACE, work,
+        )
+    }
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -90,6 +104,17 @@ object ReminderScheduler {
         val wm = WorkManager.getInstance(context)
         val am = context.getSystemService(AlarmManager::class.java)
         val exact = exactAlarmsAllowed(context)
+        // Bug fix 2026-11-30: a reminder deleted elsewhere (Notes tab,
+        // API, data wipe) used to keep its alarm and STILL fire. Cancel
+        // anything we scheduled before that is no longer upcoming.
+        val prefs = context.getSharedPreferences("bih_settings", Context.MODE_PRIVATE)
+        val upcoming = reminders.filter { !it.done }.map { it.id }.toSet()
+        val previous = prefs.getStringSet(PREF_SCHEDULED_IDS, emptySet())
+            ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
+        (previous - upcoming).forEach { cancel(context, it) }
+        prefs.edit()
+            .putStringSet(PREF_SCHEDULED_IDS, upcoming.map { it.toString() }.toSet())
+            .apply()
         reminders.filter { !it.done }.forEach { reminder ->
             val dueMs = dueAtMillis(reminder.due_at) ?: return@forEach
             if (dueMs <= System.currentTimeMillis()) return@forEach

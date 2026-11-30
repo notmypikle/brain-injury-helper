@@ -350,9 +350,15 @@ def render(template: dict, profile: dict, values: dict) -> tuple[str, list[str]]
     missing: list[str] = []
     for field in template["fields"]:
         key = field["key"]
-        value = (values.get(key) or "").strip()
-        if not value and field["auto"]:
+        if key in values:
+            # An EXPLICIT answer — even a blank one (the user cleared the
+            # field). Bug fix 2026-11-30: blank used to silently fall back
+            # to the saved profile, resurrecting the old value.
+            value = values[key].strip()
+        elif field["auto"]:
             value = (profile.get(key) or "").strip()
+        else:
+            value = ""
         if value:
             merged[key] = value
         else:

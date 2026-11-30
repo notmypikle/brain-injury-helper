@@ -33,7 +33,7 @@ def test_reminder_with_time_is_saved(client):
     reminders = client.get("/reminders").json()
     assert len(reminders) == 1
     assert reminders[0]["text"] == "take meds"
-    assert reminders[0]["due_at"].endswith("T18:00")
+    assert reminders[0]["due_at"].endswith("T18:00:00")
 
 
 def test_reminder_relative_time(client):

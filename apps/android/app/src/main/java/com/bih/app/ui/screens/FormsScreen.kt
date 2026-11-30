@@ -94,8 +94,15 @@ fun FormsScreen(api: ApiClient, onOpenSignature: () -> Unit = {}) {
             },
             onSaveProfile = { fields ->
                 scope.launch {
-                    try { profile = api.putProfile(fields) }
-                    catch (e: ApiClient.ApiException) { error = e.message }
+                    try {
+                        // Bug fix 2026-11-30: a field the user CLEARED must
+                        // be deleted server-side — blanks used to be dropped
+                        // here, so the old value silently came back.
+                        fields.filterValues { it.isBlank() }.keys.forEach {
+                            api.deleteProfileField(it)
+                        }
+                        profile = api.putProfile(fields.filterValues { it.isNotBlank() })
+                    } catch (e: ApiClient.ApiException) { error = e.message }
                 }
             },
             onOpenSignature = onOpenSignature,
@@ -161,7 +168,7 @@ private fun FormsList(
                         }
                         Button(
                             onClick = {
-                                onSaveProfile(edits.toMap().filterValues { it.isNotBlank() })
+                                onSaveProfile(edits.toMap())
                                 showDetails = false
                             },
                             modifier = Modifier.padding(top = 8.dp),

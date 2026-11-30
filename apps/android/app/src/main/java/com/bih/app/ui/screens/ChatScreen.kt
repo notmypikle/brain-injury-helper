@@ -187,10 +187,12 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
         // Recent context for the optional local LLM so the conversation
         // can feel continuous (captured BEFORE adding the new message).
         // The API stores NOTHING — history travels with the request only,
-        // and older APIs simply ignore the field. Safety replies are
-        // never sent back.
+        // and older APIs simply ignore the field. Safety replies are never
+        // sent back. Entries are capped below the API's 4000-char limit —
+        // a long reply (e.g. a big saved note) must not 422 the NEXT
+        // message (bug fix 2026-11-30).
         val history = messages.takeLast(10).filter { !it.isSafety }
-            .map { ChatMessage(if (it.fromUser) "user" else "assistant", it.text) }
+            .map { ChatMessage(if (it.fromUser) "user" else "assistant", it.text.take(3900)) }
         messages.add(Message(text, fromUser = true))
         ChatState.save()
         scope.launch {
@@ -238,6 +240,7 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                     messages.clear(); messages.addAll(remaining)
                     ChatState.save()
                     selectMode = false
+                    selected.clear()  // bug fix 2026-11-30: stale indices
                 }, enabled = selected.isNotEmpty()) { Text("Delete selected") }
                 TextButton(onClick = {
                     // Keep only the chosen ones — the important ones stay.
@@ -245,6 +248,7 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                     messages.clear(); messages.addAll(kept)
                     ChatState.save()
                     selectMode = false
+                    selected.clear()  // bug fix 2026-11-30: stale indices
                 }, enabled = selected.isNotEmpty()) { Text("Keep only these") }
                 TextButton(onClick = { selectMode = false; selected.clear() }) { Text("Cancel") }
             }
