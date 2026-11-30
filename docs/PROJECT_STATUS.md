@@ -5,6 +5,14 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-11-30
 
+## 🎨 Visual polish (2026-11-30)
+USER REQUEST: "we need to address the look of B.I.H." — direction chosen:
+more polished & modern. Chat is now real chat BUBBLES (mine on the right
+in solid green with white text, B.I.H. on the left, both with a little
+"tail" corner), rounded input pill + Send button, and every Card in the
+app gets softer rounded corners via the theme (one change, all screens).
+Kept: the green (brain-injury awareness), the big calm text.
+
 ## 🧠 Optional local AI brain — Ollama bridge (2026-11-30)
 USER REQUEST: "I want B.I.H. chat to feel more like a Grok bot or Copilot
 or Claude… free models on the internet." Built: `services/api/app/llm.py`

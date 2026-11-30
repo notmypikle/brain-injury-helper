@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
@@ -262,37 +263,62 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                 },
             )
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
             items(messages.size) { i ->
                 val msg = messages[i]
+                val isSelected = selectMode && i in selected
                 val bg = when {
-                    selectMode && i in selected -> MaterialTheme.colorScheme.tertiaryContainer
+                    isSelected -> MaterialTheme.colorScheme.tertiaryContainer
                     msg.isSafety -> MaterialTheme.colorScheme.errorContainer
-                    msg.fromUser -> MaterialTheme.colorScheme.primaryContainer
+                    msg.fromUser -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.surfaceVariant
                 }
-                Surface(
-                    color = bg,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .combinedClickable(
-                            onClick = {
-                                if (selectMode) {
-                                    if (i in selected) selected.remove(i) else selected.add(i)
-                                }
-                            },
-                            onLongClick = {
-                                selectMode = true
-                                if (i !in selected) selected.add(i)
-                            },
-                        ),
+                val fg = when {
+                    msg.isSafety && !isSelected -> MaterialTheme.colorScheme.onErrorContainer
+                    msg.fromUser && !isSelected -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                // Chat-bubble corners: the "tail" side keeps a small radius
+                // (bottom-right for me, bottom-left for B.I.H.).
+                val bubbleShape = if (msg.fromUser)
+                    RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
+                else
+                    RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement =
+                        if (msg.fromUser) Arrangement.End else Arrangement.Start,
                 ) {
-                    Text(
-                        (if (selectMode && i in selected) "✔️ " else "") + msg.text,
-                        Modifier.padding(12.dp),
-                    )
+                    Surface(
+                        color = bg,
+                        shape = bubbleShape,
+                        tonalElevation = 1.dp,
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .widthIn(max = 300.dp)
+                            .padding(vertical = 3.dp)
+                            .combinedClickable(
+                                onClick = {
+                                    if (selectMode) {
+                                        if (i in selected) selected.remove(i) else selected.add(i)
+                                    }
+                                },
+                                onLongClick = {
+                                    selectMode = true
+                                    if (i !in selected) selected.add(i)
+                                },
+                            ),
+                    ) {
+                        Text(
+                            (if (isSelected) "✔️ " else "") + msg.text,
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            color = fg,
+                        )
+                    }
                 }
             }
         }
@@ -300,7 +326,10 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 4.dp),
+        ) {
             IconButton(onClick = {
                 val granted = ContextCompat.checkSelfPermission(
                     context, Manifest.permission.RECORD_AUDIO,
@@ -314,9 +343,14 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Type or tap the mic…") },
+                shape = RoundedCornerShape(28.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Button(onClick = ::send, enabled = !busy) { Text("Send") }
+            Button(
+                onClick = ::send,
+                enabled = !busy,
+                shape = RoundedCornerShape(24.dp),
+            ) { Text("Send") }
             IconButton(onClick = { speakReplies = !speakReplies }) {
                 Icon(
                     if (speakReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
