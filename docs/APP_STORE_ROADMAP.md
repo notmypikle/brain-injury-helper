@@ -26,11 +26,21 @@ in Settings moves existing data over.
    fed by the local database; boot re-arm is now local and instant.
 4. ✅ **Screens:** Chat/Today/Notes/Routines/Settings read the local
    layer; the API client stays for optional add-ons.
-5. ⚪ **Free-form Q&A like ChatGPT/Copilot** (user request 2026-12-01):
-   an on-device model — Gemini Nano (ML Kit GenAI) where the phone
-   supports it, small Gemma/LiteRT download as the wider path. The chat
-   seam already exists: crisis → tool intents → Q&A model → calm
-   fallback. Until it lands, the helper's Ollama bridge fills the slot.
+5. 🔶 **Free-form Q&A like ChatGPT/Copilot** (user request 2026-12-01).
+   **USER DECISION (2026-12-01): NO platform/vendor AI (Gemini Nano
+   rejected) — "it doesn't actually belong to me… I want to make something
+   that belongs to each individual person."** So the bigger brain is an
+   **open model the user OWNS**: Gemma 3 (1B default / 2B, .litertlm) via
+   LiteRT-LM (`com.google.ai.edge.litertlm` — a bundled open-source
+   LIBRARY, not a Google service), downloaded ONCE from Hugging Face's
+   litert-community, works offline after, swappable forever. Chat order:
+   crisis → tool intents → **on-device model** → optional helper → calm
+   fallback. Privacy: only question + recent chat reach the model, never
+   database contents (S5/S10). v0.3.0 also adds device-local answers for
+   time/date/weather/news questions; a truly-online lookup stays an
+   opt-in toggle (OFF by default, never sends personal data).
+   Researched: Inkling 2 Mini (Thinking Machines, Nov 2026) — 9–15GB even
+   quantized, too heavy for phones → desktop-helper option only.
 6. ⚪ **Paperwork offline:** port templates/checklists/profile editor so
    the Forms tab works with no helper; keep the e-signature.
 7. ⚪ **Tests as the spec:** port the pytest intent cases (reminder time

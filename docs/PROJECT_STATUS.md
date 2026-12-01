@@ -5,6 +5,28 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-01
 
+## 🧠 v0.3.0 — the user-OWNED bigger brain + app icon (2026-12-01)
+USER DECISION: no Google Gemini Nano ("it doesn't actually belong to me…
+I want to make something that belongs to each individual person") — but
+they DO want Nano-class capabilities (chat, summarize, images). Built:
+- `data/llm/LocalLlm.kt` — LiteRT-LM bridge (open library, not a Google
+  service) running open Gemma 3 models (1B default, 2B option) the user
+  downloads ONCE from Hugging Face's litert-community and owns forever.
+  NPU→GPU→CPU fallback; privacy rule kept: only question+recent chat
+  reach the model, never database contents.
+- Settings "Bigger brain (optional)" card: pick a model, "Download my
+  brain" with pause/resume progress.
+- Chat order: crisis → local intents → ON-DEVICE MODEL → optional helper
+  → calm fallback. Never an error message.
+- Device-local answers in LocalBrain: time, date, weather/news (honest
+  pointers; opt-in online lookup stays roadmap, OFF by default).
+- USER REQUEST: app icon = a brain with BIH in green → new adaptive icon
+  (white brain outline + green BIH on the awareness-green background).
+- Logged: Inkling 2 Mini too heavy for phones → desktop option only;
+  Gemini Nano rejected (vendor-owned).
+Pending: CI build green, user installs v0.3.0, taps "Download my brain",
+then free-form chat works with zero Google/Termux.
+
 ## 📦 v0.2.0 — SELF-CONTAINED RELEASE (2026-12-01)
 USER REPORT: "the app and brain aren't communicating… shuts me out with
 'can't reach the helper'." Termux was the single point of failure — so

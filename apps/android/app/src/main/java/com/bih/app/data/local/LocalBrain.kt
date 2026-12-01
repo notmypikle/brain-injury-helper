@@ -45,6 +45,25 @@ object LocalBrain {
     // myself on a busy day?" fell through to the generic fallback. Pacing
     // and energy management are everyday brain-injury questions — answer
     // them on-device, no model needed.
+    // Internet-capability intents (user request 2026-12-01): answer the
+    // question on-device by pointing to where the info lives — nothing is
+    // sent anywhere unless the user opts into the lookup toggle later.
+    private val WEATHER_RE = Regex(
+        """\b(what'?s the weather|weather (today|tomorrow|like|outside)|is it (raining|snowing|hot|cold|sunny)|rain(ing)? today)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val NEWS_RE = Regex(
+        """\b(what'?s in the news|the news|any news|news today|latest headlines)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TIME_RE = Regex(
+        """\bwhat time is it\b""", RegexOption.IGNORE_CASE,
+    )
+    private val DATE_RE = Regex(
+        """\b(what'?s the date|what day is it|what'?s today)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val PACING_RE = Regex(
         """\b(pace (myself|yourself)|pacing|busy day|too much to do|running out of (energy|spoons)|low energy|no energy|so tired|exhausted|burn(ing|t)? out)\b""",
         RegexOption.IGNORE_CASE,
@@ -123,6 +142,10 @@ object LocalBrain {
         listDayIntent(db, message)?.let { return it }
         notesListIntent(db, message)?.let { return it }
         pacingIntent(message)?.let { return it }
+        timeIntent(message)?.let { return it }
+        dateIntent(message)?.let { return it }
+        weatherIntent(message)?.let { return it }
+        newsIntent(message)?.let { return it }
         routineIntent(db, message)?.let { return it }
         greetingIntent(message)?.let { return it }
         thanksIntent(message)?.let { return it }
@@ -315,6 +338,43 @@ object LocalBrain {
 
     private fun pacingIntent(message: String): String? =
         if (PACING_RE.containsMatchIn(message)) PACING_REPLY else null
+
+    // --- Time / date / weather / news (device-local answers) ----------------
+
+    private fun timeIntent(message: String): String? =
+        if (TIME_RE.containsMatchIn(message)) {
+            "It's " + java.time.LocalTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH))
+                .lowercase(java.util.Locale.ENGLISH) + " right now."
+        } else {
+            null
+        }
+
+    private fun dateIntent(message: String): String? =
+        if (DATE_RE.containsMatchIn(message)) {
+            "Today is " + java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.ENGLISH),
+            ) + "."
+        } else {
+            null
+        }
+
+    private fun weatherIntent(message: String): String? =
+        if (WEATHER_RE.containsMatchIn(message)) {
+            "I can't check live weather yet — for now, your phone's weather app or widget will have it. " +
+                "An opt-in \"look it up online\" toggle is on the roadmap, off by default so nothing " +
+                "leaves your phone unless you say so. 💙"
+        } else {
+            null
+        }
+
+    private fun newsIntent(message: String): String? =
+        if (NEWS_RE.containsMatchIn(message)) {
+            "I don't fetch the news on my own — your favorite news app is the best place for that. " +
+                "An opt-in online lookup is planned later; it will always be off unless you turn it on."
+        } else {
+            null
+        }
 
     // --- Overstimulation / calm mode -------------------------------------------
 
