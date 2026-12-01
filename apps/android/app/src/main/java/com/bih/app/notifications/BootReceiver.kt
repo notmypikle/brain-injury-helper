@@ -5,14 +5,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.bih.app.data.ApiClient
-import com.bih.app.data.SettingsStore
+import com.bih.app.data.Repository
 
 // Bug fix 2026-11-30: exact alarms do NOT survive a phone reboot — a meds
 // reminder set the night before would silently never fire after a restart.
-// Android wakes us at boot; we re-fetch the reminder list from the API and
-// re-arm everything (ReminderScheduler.scheduleBootReschedule handles the
-// retry-while-the-API-starts dance).
+// Android wakes us at boot; we re-arm everything from the app's OWN
+// storage (v0.2.0 — no waiting for a helper to start anymore).
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
@@ -21,15 +19,16 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-// Fetches reminders and re-arms alarms; retries with backoff because the
-// Termux API takes ~30–60s to come up after boot.
+// Re-arms alarms from the app's on-device database. Instant and offline —
+// the retry dance remains only as cheap insurance (e.g. storage briefly
+// locked right after boot).
 class BootRescheduleWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        val api = ApiClient(SettingsStore(applicationContext))
-        ReminderScheduler.scheduleAll(applicationContext, api.listReminders())
+        val repo = Repository(applicationContext)
+        ReminderScheduler.scheduleAll(applicationContext, repo.listReminders())
         Result.success()
     } catch (e: Exception) {
         if (runAttemptCount < 5) Result.retry() else Result.success()

@@ -52,6 +52,24 @@ OVERLOAD_RE = re.compile(
     r"|shut ?down|meltdown)\b",
     re.IGNORECASE,
 )
+# Pacing / energy (real-user miss 2026-12-01: "gentle ways to pace myself
+# on a busy day" fell through to the fallback). Mirror: LocalBrain.kt.
+PACING_RE = re.compile(
+    r"\b(pace (myself|yourself)|pacing|busy day|too much to do"
+    r"|running out of (energy|spoons)|low energy|no energy|so tired"
+    r"|exhausted|burn(ing|t)? out)\b",
+    re.IGNORECASE,
+)
+PACING_REPLY = (
+    "Pacing is a real skill, and it genuinely helps on busy days. \U0001F499\n"
+    "• Pick ONE most-important thing. Do that first.\n"
+    "• Break jobs into tiny pieces — 10 or 15 minutes each.\n"
+    "• Rest BEFORE you feel empty, not after. A short sit-down every hour.\n"
+    "• It's okay to move things to tomorrow — say \"remind me tomorrow\" and I'll hold them for you.\n"
+    "• If it gets to be too much, tap the \"Too much\" button and I'll help you slow down.\n"
+    "One thing at a time is enough. You're doing fine."
+)
+
 GREETING_RE = re.compile(
     r"^\s*(hi+|hello+|hey+|good (morning|afternoon|evening))\b", re.IGNORECASE
 )
@@ -101,6 +119,7 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
         _folder_intent,
         _list_day_intent,
         _notes_list_intent,
+        _pacing_intent,
         _routine_intent,
         _greeting,
         _thanks,
@@ -284,6 +303,12 @@ def _routine_intent(message: str, conn: sqlite3.Connection) -> str | None:
         names = ", ".join(r["name"] for r in routines)
         return f"I don't have a routine called \"{name}\". Yours are: {names}."
     return "No routines yet. Make one in the Routines tab and I'll walk you through it."
+
+
+def _pacing_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    if not PACING_RE.search(message):
+        return None
+    return PACING_REPLY
 
 
 # --- Overstimulation / calm mode --------------------------------------------

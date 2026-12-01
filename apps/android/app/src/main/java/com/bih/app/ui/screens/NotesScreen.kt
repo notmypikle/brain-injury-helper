@@ -10,14 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.bih.app.data.ApiClient
 import com.bih.app.data.Note
+import com.bih.app.data.Repository
 import kotlinx.coroutines.launch
 
 // Memory journal: save things you want to remember, find them later.
+// v0.2.0: stored in the app's own on-device database (Repository).
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NotesScreen(api: ApiClient) {
+fun NotesScreen(repo: Repository) {
     var notes by remember { mutableStateOf<List<Note>>(emptyList()) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -29,8 +30,8 @@ fun NotesScreen(api: ApiClient) {
 
     fun refresh() {
         scope.launch {
-            try { notes = api.listNotes(); error = null }
-            catch (e: ApiClient.ApiException) { error = e.message }
+            try { notes = repo.listNotes(); error = null }
+            catch (e: Exception) { error = e.message }
         }
     }
 
@@ -52,8 +53,8 @@ fun NotesScreen(api: ApiClient) {
                 val text = input.trim()
                 if (text.isEmpty()) return@Button
                 scope.launch {
-                    try { api.addNote(text); input = ""; refresh() }
-                    catch (e: ApiClient.ApiException) { error = e.message }
+                    try { repo.addNote(text); input = ""; refresh() }
+                    catch (e: Repository.RepoException) { error = e.message }
                 }
             }) { Text("Save") }
         }
@@ -82,10 +83,10 @@ fun NotesScreen(api: ApiClient) {
                     TextButton(onClick = {
                         scope.launch {
                             try {
-                                api.editNote(note.id, editText.trim(), editFolder.trim())
+                                repo.editNote(note.id, editText, editFolder)
                                 editing = null
                                 refresh()
-                            } catch (e: ApiClient.ApiException) { error = e.message }
+                            } catch (e: Repository.RepoException) { error = e.message }
                         }
                     }) { Text("Save") }
                 },
@@ -122,8 +123,8 @@ fun NotesScreen(api: ApiClient) {
                         }
                         TextButton(onClick = {
                             scope.launch {
-                                try { api.deleteNote(note.id); refresh() }
-                                catch (e: ApiClient.ApiException) { error = e.message }
+                                try { repo.deleteNote(note.id); refresh() }
+                                catch (e: Exception) { error = e.message }
                             }
                         }) { Text("Delete") }
                     }

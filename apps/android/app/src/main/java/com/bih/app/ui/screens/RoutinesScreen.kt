@@ -9,12 +9,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bih.app.data.ApiClient
+import com.bih.app.data.Repository
 import com.bih.app.data.Routine
 import kotlinx.coroutines.launch
 
 // Step-by-step checklists, e.g. a morning routine. Add steps one per line.
+// v0.2.0: routines live in the app's own storage (Repository). The "suggest
+// steps" helper still asks the optional API when it's around, and simply
+// stays quiet when it isn't.
 @Composable
-fun RoutinesScreen(api: ApiClient) {
+fun RoutinesScreen(repo: Repository, api: ApiClient) {
     var routines by remember { mutableStateOf<List<Routine>>(emptyList()) }
     var name by remember { mutableStateOf("") }
     var stepsText by remember { mutableStateOf("") }
@@ -24,8 +28,8 @@ fun RoutinesScreen(api: ApiClient) {
 
     fun refresh() {
         scope.launch {
-            try { routines = api.listRoutines(); error = null }
-            catch (e: ApiClient.ApiException) { error = e.message }
+            try { routines = repo.listRoutines(); error = null }
+            catch (e: Exception) { error = e.message }
         }
     }
 
@@ -51,7 +55,9 @@ fun RoutinesScreen(api: ApiClient) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         // Suggested steps from the name (user request
-                        // 2026-11-11) — editable before saving.
+                        // 2026-11-11) — editable before saving. Optional:
+                        // needs the helper API; silently does nothing when
+                        // the helper is off.
                         TextButton(onClick = {
                             scope.launch {
                                 try {
@@ -75,10 +81,10 @@ fun RoutinesScreen(api: ApiClient) {
                                 if (name.isBlank() || steps.isEmpty()) return@Button
                                 scope.launch {
                                     try {
-                                        api.addRoutine(name.trim(), steps)
+                                        repo.addRoutine(name, steps)
                                         name = ""; stepsText = ""; showAdd = false
                                         refresh()
-                                    } catch (e: ApiClient.ApiException) { error = e.message }
+                                    } catch (e: Repository.RepoException) { error = e.message }
                                 }
                             },
                             modifier = Modifier.padding(top = 8.dp),
@@ -95,8 +101,8 @@ fun RoutinesScreen(api: ApiClient) {
                         Text(routine.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
                             scope.launch {
-                                try { api.deleteRoutine(routine.id); refresh() }
-                                catch (e: ApiClient.ApiException) { error = e.message }
+                                try { repo.deleteRoutine(routine.id); refresh() }
+                                catch (e: Exception) { error = e.message }
                             }
                         }) { Text("Delete") }
                     }

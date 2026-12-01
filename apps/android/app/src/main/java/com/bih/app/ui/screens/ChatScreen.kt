@@ -17,7 +17,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +38,7 @@ import androidx.core.content.ContextCompat
 import com.bih.app.data.ApiClient
 import com.bih.app.data.ChatMessage
 import com.bih.app.data.KeystoreCipher
+import com.bih.app.data.Repository
 import com.bih.app.notifications.ReminderScheduler
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -92,7 +92,7 @@ private val WELCOME = Message(
 //   mutes/unmutes. Text input is always equally available.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
+fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
     val messages = ChatState.messages
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -184,29 +184,44 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
         input = ""
         busy = true
         notice = null
-        // Recent context for the optional local LLM so the conversation
-        // can feel continuous (captured BEFORE adding the new message).
-        // The API stores NOTHING — history travels with the request only,
-        // and older APIs simply ignore the field. Safety replies are never
-        // sent back. Entries are capped below the API's 4000-char limit —
-        // a long reply (e.g. a big saved note) must not 422 the NEXT
-        // message (bug fix 2026-11-30).
+        // Recent context for the optional free-form Q&A layer (on-device
+        // model via the helper today; Gemini Nano in-app next — see
+        // docs/APP_STORE_ROADMAP.md Phase A.5). Safety replies are never
+        // sent back. Entries capped below the API's 4000-char limit
+        // (bug fix 2026-11-30).
         val history = messages.takeLast(10).filter { !it.isSafety }
             .map { ChatMessage(if (it.fromUser) "user" else "assistant", it.text.take(3900)) }
         messages.add(Message(text, fromUser = true))
         ChatState.save()
         scope.launch {
-            try {
-                val resp = api.chat(text, history)
-                messages.add(Message(resp.reply, fromUser = false, isSafety = resp.safety_flag))
-                speak(resp.reply)
-                // Chat can create reminders — keep their alarms in step
-                // right away, not just when the Today tab opens.
-                try { ReminderScheduler.scheduleAll(context, api.listReminders()) }
-                catch (e: Exception) { /* the Today tab refreshes them too */ }
-            } catch (e: ApiClient.ApiException) {
-                messages.add(Message(e.message ?: "Something went wrong.", fromUser = false))
+            // ON-DEVICE FIRST (v0.2.0 — the self-contained release): crisis
+            // check, reminders, notes, routines, calm mode and the everyday
+            // answers all happen inside the app. No Termux, no "can't reach
+            // the helper" dead-end (user report 2026-12-01: the app shut
+            // people OUT when the helper was down).
+            val local = try { repo.brainReply(text) } catch (e: Exception) { null }
+            if (local != null) {
+                messages.add(Message(local.text, fromUser = false, isSafety = local.isSafety))
+                speak(local.text)
+            } else {
+                // Free-form question — the optional Q&A layer answers those
+                // (helper's local model today; on-device model next). If
+                // nothing is available, answer with the calm fallback
+                // instead of an error.
+                try {
+                    val resp = api.chat(text, history)
+                    messages.add(Message(resp.reply, fromUser = false, isSafety = resp.safety_flag))
+                    speak(resp.reply)
+                } catch (e: ApiClient.ApiException) {
+                    val fb = repo.fallbackReply()
+                    messages.add(Message(fb, fromUser = false))
+                    speak(fb)
+                }
             }
+            // Chat can create reminders — keep their alarms in step right
+            // away, not just when the Today tab opens.
+            try { ReminderScheduler.scheduleAll(context, repo.listReminders()) }
+            catch (e: Exception) { /* the Today tab refreshes them too */ }
             ChatState.save()
             busy = false
             listState.animateScrollToItem(messages.size - 1)
@@ -302,9 +317,7 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                         if (msg.fromUser) Arrangement.End else Arrangement.Start,
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    // B.I.H.'s avatar (Copilot-chat style: assistant gets a
-                    // face, the user's side stays clean). A leaf for our
-                    // brain-injury-awareness green.
+                    // B.I.H.'s avatar: a leaf for our brain-injury green.
                     if (!msg.fromUser) {
                         Surface(
                             shape = CircleShape,
@@ -352,8 +365,7 @@ fun ChatScreen(api: ApiClient, onOpenCalm: () -> Unit) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Floating pill composer (Copilot-chat style): mic, text and
-            // send live inside one soft elevated bar.
+            // Floating pill composer: mic, text and send in one soft bar.
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 tonalElevation = 3.dp,
