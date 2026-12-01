@@ -5,12 +5,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bih.app.data.ApiClient
 import com.bih.app.data.Repository
+import com.bih.app.data.llm.LocalLlm
 import com.bih.app.data.SettingsStore
 import com.bih.app.notifications.ReminderScheduler
 import kotlinx.coroutines.launch
@@ -42,8 +44,87 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
         }.getOrDefault(false)
     }
 
+    // --- Bigger brain (Phase A.5): the user-OWNED on-device model ---
+    var modelStatus by remember { mutableStateOf(LocalLlm.status) }
+    var modelDetail by remember { mutableStateOf(LocalLlm.statusDetail) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var cancelDownload by remember { mutableStateOf(false) }
+    var chosenModel by remember { mutableStateOf(LocalLlm.MODELS.first()) }
+    LaunchedEffect(Unit) {
+        LocalLlm.refreshStatus(context)
+        modelStatus = LocalLlm.status
+        LocalLlm.downloadedModel(context)?.let { chosenModel = it }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("Settings", style = MaterialTheme.typography.titleLarge)
+
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Bigger brain (optional)", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Lets B.I.H. answer open questions, chat, and summarize — on your phone. " +
+                        "The model is open and becomes YOURS: one download, no account, no internet " +
+                        "needed afterwards, nothing sent anywhere.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                when {
+                    downloadProgress != null -> {
+                        LinearProgressIndicator(
+                            progress = { downloadProgress ?: 0f },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        )
+                        Text(
+                            "Downloading… ${((downloadProgress ?: 0f) * 100).toInt()}% (you can leave this screen)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        TextButton(onClick = { cancelDownload = true }) { Text("Pause") }
+                    }
+                    modelStatus == LocalLlm.Status.READY || modelStatus == LocalLlm.Status.LOADED -> {
+                        Text(
+                            "✅ Your bigger brain is on this phone (${chosenModel.label}). " +
+                                "Chat can now answer open questions — all on-device.",
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    else -> {
+                        LocalLlm.MODELS.forEach { m ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = chosenModel == m, onClick = { chosenModel = m })
+                                Text("${m.label} — ~${m.approxSizeMb} MB", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                cancelDownload = false
+                                scope.launch {
+                                    val result = LocalLlm.download(
+                                        context, chosenModel,
+                                        onProgress = { downloadProgress = it },
+                                        isCancelled = { cancelDownload },
+                                    )
+                                    downloadProgress = null
+                                    modelStatus = LocalLlm.status
+                                    modelDetail = LocalLlm.statusDetail
+                                }
+                            },
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) { Text("Download my brain") }
+                        Text(
+                            "Downloads once over Wi-Fi (~${chosenModel.approxSizeMb} MB) from the open-model community (Hugging Face). Pause/resume anytime.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                if (modelDetail.isNotBlank()) {
+                    Text(modelDetail, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
 
         Text(
             "B.I.H. now works all by itself — your chat, reminders, notes and routines live on this phone. The helper below is optional.",

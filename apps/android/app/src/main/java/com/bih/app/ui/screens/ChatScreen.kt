@@ -204,18 +204,30 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                 messages.add(Message(local.text, fromUser = false, isSafety = local.isSafety))
                 speak(local.text)
             } else {
-                // Free-form question — the optional Q&A layer answers those
-                // (helper's local model today; on-device model next). If
-                // nothing is available, answer with the calm fallback
-                // instead of an error.
-                try {
-                    val resp = api.chat(text, history)
-                    messages.add(Message(resp.reply, fromUser = false, isSafety = resp.safety_flag))
-                    speak(resp.reply)
-                } catch (e: ApiClient.ApiException) {
-                    val fb = repo.fallbackReply()
-                    messages.add(Message(fb, fromUser = false))
-                    speak(fb)
+                // Free-form question — the user-OWNED on-device model
+                // answers first (Phase A.5: the open model they downloaded,
+                // private and offline). If no model is ready, try the
+                // optional helper; if neither, the calm fallback. Never an
+                // error message.
+                val deviceReply = try {
+                    repo.brainChat(text, history.map { it.role to it.content })
+                } catch (e: Exception) {
+                    null
+                }
+                when {
+                    deviceReply != null -> {
+                        messages.add(Message(deviceReply, fromUser = false))
+                        speak(deviceReply)
+                    }
+                    else -> try {
+                        val resp = api.chat(text, history)
+                        messages.add(Message(resp.reply, fromUser = false, isSafety = resp.safety_flag))
+                        speak(resp.reply)
+                    } catch (e: ApiClient.ApiException) {
+                        val fb = repo.fallbackReply()
+                        messages.add(Message(fb, fromUser = false))
+                        speak(fb)
+                    }
                 }
             }
             // Chat can create reminders — keep their alarms in step right
