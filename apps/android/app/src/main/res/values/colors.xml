@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brain-injury awareness green — the app's identity color (the user
+         chose it the moment they learned green is the awareness ribbon
+         color). Matches Theme.kt primary. -->
+    <color name="bih_green">#1B5E20</color>
+</resources>
