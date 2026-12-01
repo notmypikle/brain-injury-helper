@@ -13,8 +13,8 @@ android {
         applicationId = "com.bih.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -46,5 +46,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1")
+    // Phase A.5 (user decision 2026-12-01): the user-OWNED bigger brain —
+    // LiteRT-LM runs open .litertlm models (Gemma 3 family) fully on-device.
+    // 0.16.1 is the newest version whose Kotlin metadata (2.3) our Kotlin
+    // 2.0.20 compiler can read; 0.17+ needs Kotlin 2.3+.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
