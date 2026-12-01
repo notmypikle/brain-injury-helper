@@ -11,16 +11,18 @@ import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import com.bih.app.data.ApiClient
 import com.bih.app.data.Reminder
+import com.bih.app.data.Repository
 import com.bih.app.data.Routine
 import com.bih.app.notifications.ReminderScheduler
 import kotlinx.coroutines.launch
 
 // "Today" answers one question: what do I need to do right now?
 // Shows unfinished reminders, then routine checklists.
+// v0.2.0: reads and writes the app's OWN storage (Repository) — no helper
+// needed, works on a fresh install with no setup at all.
 @Composable
-fun TodayScreen(api: ApiClient, onOpenCalm: () -> Unit) {
+fun TodayScreen(repo: Repository, onOpenCalm: () -> Unit) {
     var reminders by remember { mutableStateOf<List<Reminder>>(emptyList()) }
     var routines by remember { mutableStateOf<List<Routine>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -30,15 +32,15 @@ fun TodayScreen(api: ApiClient, onOpenCalm: () -> Unit) {
     fun refresh() {
         scope.launch {
             try {
-                reminders = api.listReminders()
+                reminders = repo.listReminders()
                 // Keep the phone's notifications in step RIGHT AWAY —
                 // bug fix 2026-11-30: this used to run only if the
                 // routines call below also succeeded, so one failed
                 // request could leave a saved reminder with no alarm.
                 ReminderScheduler.scheduleAll(context, reminders)
-                routines = api.listRoutines()
+                routines = repo.listRoutines()
                 error = null
-            } catch (e: ApiClient.ApiException) {
+            } catch (e: Exception) {
                 error = e.message
             }
         }
@@ -90,7 +92,8 @@ fun TodayScreen(api: ApiClient, onOpenCalm: () -> Unit) {
 
         item { Text("Reminders", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp)) }
 
-        // Add a reminder: what, and when (ISO 8601 — the API validates it).
+        // Add a reminder: what, and when. Friendly times ("6 pm",
+        // "in 30 minutes", "tomorrow 9 am") are parsed on-device.
         item {
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Column(Modifier.padding(12.dp)) {
@@ -113,10 +116,10 @@ fun TodayScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                             if (text.isEmpty() || due.isEmpty()) return@Button
                             scope.launch {
                                 try {
-                                    api.addReminder(text, due)
+                                    repo.addReminder(text, due)
                                     newText = ""; newDue = ""
                                     refresh()
-                                } catch (e: ApiClient.ApiException) { error = e.message }
+                                } catch (e: Repository.RepoException) { error = e.message }
                             }
                         },
                         modifier = Modifier.padding(top = 8.dp),
@@ -137,11 +140,11 @@ fun TodayScreen(api: ApiClient, onOpenCalm: () -> Unit) {
                 TextButton(onClick = {
                     scope.launch {
                         try {
-                            api.completeReminder(r.id)
+                            repo.completeReminder(r.id)
                             ReminderScheduler.cancel(context, r.id)
                             refresh()
                         }
-                        catch (e: ApiClient.ApiException) { error = e.message }
+                        catch (e: Exception) { error = e.message }
                     }
                 }) { Text("Done") }
             }

@@ -1,0 +1,349 @@
+package com.bih.app.data.local
+
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// The on-device brain — a Kotlin port of services/api/app/assistant.py
+// (plus the crisis check from main.py). This is what makes B.I.H.
+// self-contained: reminders, notes, routines, calm mode and the safety
+// reply all work with NO server, NO Termux, NO network.
+//
+// The port keeps the API's hard-won rules:
+// - Crisis detection runs FIRST and always wins (sacred — a test guards it).
+// - Tool-use intents beat free-form chat.
+// - Friendly 12-hour times ("6:00 pm"), never 24-hour (accessibility).
+// - Short, calm sentences (low cognitive load — docs/IMPLEMENTATION_PLAN.md).
+// When you change a pattern or reply here, mirror it in assistant.py
+// until the in-app brain becomes the only one (docs/APP_STORE_ROADMAP.md).
+object LocalBrain {
+
+    data class BrainReply(val text: String, val isSafety: Boolean = false)
+
+    // --- Safety (port of main.py CRISIS_PATTERN/CRISIS_REPLY — keep in sync) ---
+    private val CRISIS_RE = Regex(
+        """\b(kill(ing)? (myself|me)|suicid\w*|end(ing)? (my|it) (life|all)|want(ing)? to die|self[- ]?harm|hurt(ing)? myself)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    val CRISIS_REPLY =
+        "I'm really glad you told me that. Your safety matters most right now. " +
+            "Please reach out to someone who can help right away: call your local " +
+            "emergency number, or a crisis line — in the US you can call or text 988 " +
+            "(Suicide & Crisis Lifeline). If you can, tell someone near you how " +
+            "you're feeling. I'm here with you."
+
+    // Port of calm.py OVERLOAD_REPLY.
+    private const val OVERLOAD_REPLY =
+        "That sounds like a lot right now. Everything can wait — nothing " +
+            "needs doing this minute. Try this with me: breathe in slowly — " +
+            "1, 2, 3, 4… and out gently. 💙\n" +
+            "Or tap the \"Too much\" button and I'll walk you through calming " +
+            "down, one tiny step at a time."
+
+    // Real-user miss (2026-12-01): "What are some gentle ways to pace
+    // myself on a busy day?" fell through to the generic fallback. Pacing
+    // and energy management are everyday brain-injury questions — answer
+    // them on-device, no model needed.
+    private val PACING_RE = Regex(
+        """\b(pace (myself|yourself)|pacing|busy day|too much to do|running out of (energy|spoons)|low energy|no energy|so tired|exhausted|burn(ing|t)? out)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private const val PACING_REPLY =
+        "Pacing is a real skill, and it genuinely helps on busy days. 💙\n" +
+            "• Pick ONE most-important thing. Do that first.\n" +
+            "• Break jobs into tiny pieces — 10 or 15 minutes each.\n" +
+            "• Rest BEFORE you feel empty, not after. A short sit-down every hour.\n" +
+            "• It's okay to move things to tomorrow — say \"remind me tomorrow\" and I'll hold them for you.\n" +
+            "• If it gets to be too much, tap the \"Too much\" button and I'll help you slow down.\n" +
+            "One thing at a time is enough. You're doing fine."
+
+    val FALLBACK =
+        "I'm listening. I can set reminders, save notes, walk through " +
+            "routines, or help with paperwork — just tell me which you'd like."
+
+    // --- Intent patterns (ports — same order as assistant.py match_intent) ---
+    private val REMINDER_RE = Regex(
+        """\b(?:remind me (?:to|about)|remember to) (.+)${'$'}""", RegexOption.IGNORE_CASE,
+    )
+    private val NOTE_RE = Regex(
+        """\b(?:remember that|note(?: down)?(?: that)?|write down)[:\s]+(.+)${'$'}""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val LIST_DAY_RE = Regex(
+        """\b(what'?s on|my reminders|to ?do|what do i need to do|my day)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val FOLDER_RE = Regex(
+        """\bwhat(?:'?s| is) in (?:my )?(?:the )?(\w[\w -]*?) folder\b""", RegexOption.IGNORE_CASE,
+    )
+    private val NOTES_LIST_RE = Regex(
+        """\b(my notes|read my notes|what did i ask you to remember|what have i saved)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ROUTINE_RE = Regex("""(?:my |the )?(\w[\w -]*?) routine""", RegexOption.IGNORE_CASE)
+    private val WHEN_IS_RE = Regex(
+        """\b(?:what time is|when is|when'?s) (?:my |the )?(.+?)\??\s*${'$'}""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val OVERLOAD_RE = Regex(
+        """\b(too much|overwhelm\w*|too loud|too busy|can'?t cope|can'?t think""" +
+            """|too many (things|people|sounds|noises)|sensory overload""" +
+            """|shut ?down|meltdown)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GREETING_RE = Regex(
+        """^\s*(hi+|hello+|hey+|good (morning|afternoon|evening))\b""", RegexOption.IGNORE_CASE,
+    )
+    private val THANKS_RE = Regex("""\b(thank|thanks|thx)\b""", RegexOption.IGNORE_CASE)
+    private val HELP_RE = Regex("""\b(help|what can you do)\b""", RegexOption.IGNORE_CASE)
+
+    private val IN_MINUTES_RE = Regex("""\bin (\d+) (minute|hour)s?\b""", RegexOption.IGNORE_CASE)
+    private val AT_TIME_RE = Regex(
+        """\bat (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""", RegexOption.IGNORE_CASE,
+    )
+    private val TOMORROW_RE = Regex("""\btomorrow\b""", RegexOption.IGNORE_CASE)
+
+    /** Crisis first — always. Then the local tool-use intents. Returns null
+     *  when nothing matches so the caller can try the optional helper (LLM)
+     *  before settling for FALLBACK. */
+    fun respond(db: LocalDb, message: String): BrainReply? {
+        if (CRISIS_RE.containsMatchIn(message)) {
+            return BrainReply(CRISIS_REPLY, isSafety = true)
+        }
+        return matchIntent(db, message)?.let { BrainReply(it) }
+    }
+
+    private fun matchIntent(db: LocalDb, message: String): String? {
+        overloadIntent(message)?.let { return it }
+        reminderIntent(db, message)?.let { return it }
+        noteIntent(db, message)?.let { return it }
+        whenIsIntent(db, message)?.let { return it }
+        folderIntent(db, message)?.let { return it }
+        listDayIntent(db, message)?.let { return it }
+        notesListIntent(db, message)?.let { return it }
+        pacingIntent(message)?.let { return it }
+        routineIntent(db, message)?.let { return it }
+        greetingIntent(message)?.let { return it }
+        thanksIntent(message)?.let { return it }
+        helpIntent(message)?.let { return it }
+        return null
+    }
+
+    // --- Friendly time parsing (port of parse_due + _extract_time) -----------
+
+    /** Accepts "6 pm", "6:30 p.m.", "18:00", "in 30 minutes", "tomorrow at
+     *  9 am". Returns null when anything is left over we don't understand —
+     *  better to ask than to guess the wrong time. */
+    fun parseDue(text: String): LocalDateTime? {
+        var t = text.trim()
+        if (t.isEmpty()) return null
+        // "p.m." → "pm"
+        t = Regex("""\b([ap])\.m\.""", RegexOption.IGNORE_CASE)
+            .replace(t) { m -> m.groupValues[1] + "m" }
+        // "tomorrow 9 am" → "tomorrow at 9 am" (the Today screen itself
+        // suggests this format — bug fix port 2026-11-30).
+        Regex("""^(tomorrow|today)\s+(.+)${'$'}""", RegexOption.IGNORE_CASE).find(t)?.let { m ->
+            t = "${m.groupValues[1]} at ${m.groupValues[2]}"
+        }
+        // "today" = no date change
+        t = Regex("""\btoday\b""", RegexOption.IGNORE_CASE).replace(t, "").trim()
+        // A bare "6 pm" parses as "at 6 pm".
+        if (!Regex("""^(in |at |tomorrow)""", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
+            t = "at $t"
+        }
+        val (due, leftover) = extractTime(t)
+        if (due == null || leftover.isNotEmpty()) return null
+        return due
+    }
+
+    /** Pulls a time phrase out of task text. Returns (due, remaining task). */
+    private fun extractTime(textIn: String): Pair<LocalDateTime?, String> {
+        val now = LocalDateTime.now()
+        var text = textIn
+        var due: LocalDateTime? = null
+
+        IN_MINUTES_RE.find(text)?.let { m ->
+            val amount = m.groupValues[1].toLong()
+            due = if (m.groupValues[2].lowercase().startsWith("minute")) {
+                now.plusMinutes(amount)
+            } else {
+                now.plusHours(amount)
+            }
+            text = (text.substring(0, m.range.first) + text.substring(m.range.last + 1)).trim()
+        }
+
+        AT_TIME_RE.find(text)?.let { m ->
+            var hour = m.groupValues[1].toInt()
+            val minute = m.groupValues[2].ifEmpty { "0" }.toInt()
+            val meridiem = m.groupValues[3].lowercase()
+            if (meridiem == "pm" && hour < 12) hour += 12
+            if (meridiem == "am" && hour == 12) hour = 0
+            if (hour <= 23 && minute <= 59) {
+                var candidate = now.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+                // Bug fix port 2026-11-30: don't roll forward when
+                // "tomorrow" is also present — the tomorrow step below
+                // already moves the date, so rolling here scheduled TWO
+                // days out.
+                if (!candidate.isAfter(now) && !TOMORROW_RE.containsMatchIn(text)) {
+                    candidate = candidate.plusDays(1)
+                }
+                due = candidate
+                text = (text.substring(0, m.range.first) + text.substring(m.range.last + 1)).trim()
+            }
+        }
+
+        if (TOMORROW_RE.containsMatchIn(text)) {
+            val base = due ?: now.withHour(9).withMinute(0).withSecond(0).withNano(0)
+            due = base.plusDays(1)
+            text = TOMORROW_RE.replace(text, "").trim()
+        }
+
+        val leftover = text.replace(Regex("""\s{2,}"""), " ").trim(' ', ',', '.', '-')
+        return due to leftover
+    }
+
+    private val DAY_FMT = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH)
+    private val TIME_FMT = DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH)
+
+    /** 12-hour clock with am/pm — 24-hour "military" time is harder to
+     *  read (user feedback 2026-11-11, accessibility). */
+    fun friendlyTime(due: LocalDateTime): String =
+        due.format(DAY_FMT) + " at " +
+            due.format(TIME_FMT).removePrefix("0").lowercase(Locale.ENGLISH)
+
+    fun friendlyDue(dueAt: String): String = try {
+        friendlyTime(LocalDateTime.parse(dueAt))
+    } catch (e: Exception) {
+        dueAt
+    }
+
+    // --- Reminders -----------------------------------------------------------
+
+    private fun reminderIntent(db: LocalDb, message: String): String? {
+        val m = REMINDER_RE.find(message) ?: return null
+        val (due, task) = extractTime(m.groupValues[1].trim())
+        if (due == null) {
+            return "Okay — \"$task\". When should I remind you? " +
+                "For example: \"in 30 minutes\" or \"at 6 pm\"."
+        }
+        db.addReminder(task, due.toString())
+        return "Done! I'll remind you to $task — ${friendlyTime(due)}."
+    }
+
+    // --- Notes ---------------------------------------------------------------
+
+    private fun noteIntent(db: LocalDb, message: String): String? {
+        val m = NOTE_RE.find(message) ?: return null
+        db.addNote(m.groupValues[1].trim())
+        return "Saved that to your notes. 📝"
+    }
+
+    private fun notesListIntent(db: LocalDb, message: String): String? {
+        if (!NOTES_LIST_RE.containsMatchIn(message)) return null
+        val notes = db.listNotes().take(5)
+        if (notes.isEmpty()) {
+            return "No notes yet. Say \"remember that …\" and I'll keep it safe."
+        }
+        val lines = notes.mapIndexed { i, n -> "${i + 1}. ${n.text}" }
+        return "Here's what you've saved:\n" + lines.joinToString("\n")
+    }
+
+    private fun whenIsIntent(db: LocalDb, message: String): String? {
+        val m = WHEN_IS_RE.find(message) ?: return null
+        val topic = m.groupValues[1].trim().lowercase()
+        val match = db.listReminders().firstOrNull { topic in it.text.lowercase() }
+        if (match != null) {
+            return "Your $topic: ${friendlyDue(match.due_at)}. I've got it noted. ✅"
+        }
+        return "I don't have anything about \"$topic\" yet. " +
+            "Say \"remind me to …\" and I'll keep it for you."
+    }
+
+    private fun folderIntent(db: LocalDb, message: String): String? {
+        val m = FOLDER_RE.find(message) ?: return null
+        val folder = m.groupValues[1].trim()
+        val matches = db.listNotes().filter { it.folder.lowercase() == folder.lowercase() }.take(8)
+        if (matches.isNotEmpty()) {
+            val lines = matches.mapIndexed { i, n -> "${i + 1}. ${n.text}" }
+            return "Your $folder folder:\n" + lines.joinToString("\n")
+        }
+        val folders = db.listNoteFolders()
+        if (folders.isNotEmpty()) {
+            return "Nothing in \"${folder.lowercase()}\" yet. Your folders: ${folders.joinToString(", ")}."
+        }
+        return "You don't have any folders yet. Save a note with a folder name and I'll file it."
+    }
+
+    // --- Today / reminders overview ------------------------------------------
+
+    private fun listDayIntent(db: LocalDb, message: String): String? {
+        if (!LIST_DAY_RE.containsMatchIn(message)) return null
+        val reminders = db.listReminders().take(5)
+        if (reminders.isEmpty()) return "Nothing due right now. Nice and calm. 😌"
+        val lines = reminders.map { "• ${it.text} (${friendlyDue(it.due_at)})" }
+        return "Here's what's coming up:\n" + lines.joinToString("\n")
+    }
+
+    // --- Routines --------------------------------------------------------------
+
+    private fun routineIntent(db: LocalDb, message: String): String? {
+        val m = ROUTINE_RE.find(message) ?: return null
+        val name = m.groupValues[1].trim().lowercase()
+        val routines = db.listRoutines()
+        if (name.isEmpty() || name == "my" || name == "s") {
+            if (routines.isEmpty()) {
+                return "No routines yet. Make one in the Routines tab and I'll walk you through it."
+            }
+            val names = routines.joinToString(", ") { it.name }
+            return "Your routines: $names. Say one of them plus \"routine\" to walk through it."
+        }
+        for (routine in routines) {
+            if (routine.name.lowercase() == name) {
+                val steps = routine.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
+                return "Your ${routine.name} routine — one step at a time:\n$steps\nYou've got this. 💪"
+            }
+        }
+        if (routines.isNotEmpty()) {
+            val names = routines.joinToString(", ") { it.name }
+            return "I don't have a routine called \"$name\". Yours are: $names."
+        }
+        return "No routines yet. Make one in the Routines tab and I'll walk you through it."
+    }
+
+    // --- Pacing / energy (everyday brain-injury questions) ------------------
+
+    private fun pacingIntent(message: String): String? =
+        if (PACING_RE.containsMatchIn(message)) PACING_REPLY else null
+
+    // --- Overstimulation / calm mode -------------------------------------------
+
+    private fun overloadIntent(message: String): String? =
+        if (OVERLOAD_RE.containsMatchIn(message)) OVERLOAD_REPLY else null
+
+    // --- Small talk / guidance ---------------------------------------------------
+
+    private fun greetingIntent(message: String): String? =
+        if (GREETING_RE.containsMatchIn(message)) {
+            "Hello! 😊 What can I do for you — set a reminder, save a note, " +
+                "walk through a routine, or help with paperwork?"
+        } else {
+            null
+        }
+
+    private fun thanksIntent(message: String): String? =
+        if (THANKS_RE.containsMatchIn(message)) "Anytime. I'm always here. 💙" else null
+
+    private fun helpIntent(message: String): String? =
+        if (HELP_RE.containsMatchIn(message)) {
+            "I can:\n" +
+                "• Remind you — \"remind me to take meds at 6 pm\"\n" +
+                "• Remember things — \"remember that my red folder has my forms\"\n" +
+                "• Show your day — \"what's on today\"\n" +
+                "• Walk through routines — \"morning routine\"\n" +
+                "• Help with paperwork — the Forms tab\n" +
+                "One thing at a time is absolutely fine."
+        } else {
+            null
+        }
+}

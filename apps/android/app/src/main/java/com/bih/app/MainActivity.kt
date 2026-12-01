@@ -26,6 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.bih.app.data.ApiClient
+import com.bih.app.data.Repository
 import com.bih.app.data.SettingsStore
 import com.bih.app.data.SignatureStore
 import com.bih.app.notifications.ReminderScheduler
@@ -56,16 +57,20 @@ class MainActivity : ComponentActivity() {
         }
         val settings = SettingsStore(this)
         val api = ApiClient(settings)
+        // v0.2.0: the app's own on-device brain + storage. Chat, Today,
+        // Notes and Routines work with no helper at all; the helper API is
+        // now an optional add-on (bigger-brain Q&A, paperwork templates).
+        val repo = Repository(this)
         setContent {
             BihTheme {
-                AppNav(api, settings)
+                AppNav(repo, api, settings)
             }
         }
     }
 }
 
 @Composable
-fun AppNav(api: ApiClient, settings: SettingsStore) {
+fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -91,12 +96,12 @@ fun AppNav(api: ApiClient, settings: SettingsStore) {
         },
     ) { padding ->
         NavHost(nav, startDestination = "chat", modifier = Modifier.padding(padding)) {
-            composable("chat") { ChatScreen(api, onOpenCalm = { nav.navigate("calm") }) }
-            composable("today") { TodayScreen(api, onOpenCalm = { nav.navigate("calm") }) }
-            composable("notes") { NotesScreen(api) }
-            composable("routines") { RoutinesScreen(api) }
+            composable("chat") { ChatScreen(repo, api, onOpenCalm = { nav.navigate("calm") }) }
+            composable("today") { TodayScreen(repo, onOpenCalm = { nav.navigate("calm") }) }
+            composable("notes") { NotesScreen(repo) }
+            composable("routines") { RoutinesScreen(repo, api) }
             composable("forms") { FormsScreen(api, onOpenSignature = { nav.navigate("signature") }) }
-            composable("settings") { SettingsScreen(settings, api) }
+            composable("settings") { SettingsScreen(settings, api, repo) }
             composable("signature") {
                 SignatureScreen(SignatureStore(nav.context), onBack = { nav.popBackStack() })
             }

@@ -1,5 +1,12 @@
 # Phone-only setup (no computer needed)
 
+> **2026-12-01 — v0.2.0 makes the app SELF-CONTAINED.** Chat, reminders,
+> notes, routines and calm mode now run INSIDE the app — no Termux needed
+> for daily use. This guide is now only for the OPTIONAL extras: the
+> bigger Q&A model (Ollama) and paperwork templates. Already have data in
+> the helper? Open the app → Settings → "Copy my helper data into the
+> app" — once is enough.
+
 Run B.I.H. entirely on your Android phone: the app + its API ("brain")
 both live on the device. Data never leaves the phone.
 

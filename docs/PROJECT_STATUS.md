@@ -3,7 +3,30 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
+
+## 📦 v0.2.0 — SELF-CONTAINED RELEASE (2026-12-01)
+USER REPORT: "the app and brain aren't communicating… shuts me out with
+'can't reach the helper'." Termux was the single point of failure — so
+the brain MOVED INTO THE APP. New: `data/local/LocalDb.kt` (on-device
+SQLite: notes, reminders, routines, profile — mirrors db.py),
+`data/local/LocalBrain.kt` (Kotlin port of assistant.py + the main.py
+crisis check, 2026-11-30 bug fixes baked in), `data/Repository.kt`
+(screens' single doorway). Chat/Today/Notes/Routines/Settings now run
+fully offline; the helper API is an OPTIONAL add-on (free-form Q&A via
+its Ollama bridge, paperwork templates, routine suggestions). Chat order:
+crisis → local intents → helper Q&A → calm fallback (never an error
+message again). Settings gained a one-tap "Copy my helper data into the
+app" move-in (dup-safe) that also re-arms imported reminder alarms; boot
+reschedule is now local + instant. USER REQUEST logged: free-form Q&A
+"like here" → roadmap Phase A.5 (Gemini Nano / Gemma on-device).
+Same session: user found a real miss — "gentle ways to pace myself on
+a busy day" fell through to the fallback → added an on-device pacing/
+energy intent (mirrored in assistant.py; regression-tested locally:
+pacing + variants answer, crisis gate still first, all existing
+intents unchanged).
+Pending: user installs the CI APK; Forms tab still uses the helper
+(Phase A.6). Added docs/APP_STORE_ROADMAP.md.
 
 ## 🐛 Bug-fix round 1 (2026-11-30)
 Deep code review found 13 real defects (no user reports — proactive hunt).
