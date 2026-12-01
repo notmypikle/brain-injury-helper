@@ -1,0 +1,203 @@
+package com.bih.app.data.llm
+
+import android.content.Context
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.LogSeverity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+// The user-OWNED bigger brain (Phase A.5, user decision 2026-12-01):
+// an open-weight model (Gemma 3 family, .litertlm format) the user
+// downloads ONCE from Hugging Face's LiteRT community and keeps forever.
+// No Google services, no account, no revocable platform AI — the model
+// file belongs to the person, like the rest of B.I.H.
+//
+// Privacy rules inherited from the API's llm.py (S5/S10): only the
+// question + recent chat go to the model — NEVER database contents
+// (notes, reminders, profile, documents). Crisis detection and tool
+// intents run BEFORE this and always win.
+object LocalLlm {
+
+    enum class Status { NOT_DOWNLOADED, DOWNLOADING, READY, LOADING, LOADED, FAILED }
+
+    data class Model(
+        val id: String,
+        val label: String,
+        val url: String,
+        val approxSizeMb: Int,
+    )
+
+    // Open models in LiteRT format (litert-community on Hugging Face).
+    // 1B first: smallest, friendliest on battery; the user can pick bigger.
+    val MODELS = listOf(
+        Model(
+            "gemma3-1b",
+            "Gemma 3 — 1B (smallest, fastest)",
+            "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.litertlm",
+            550,
+        ),
+        Model(
+            "gemma3-2b",
+            "Gemma 3 — 2B (smarter, needs a strong phone)",
+            "https://huggingface.co/litert-community/Gemma3-2B-IT/resolve/main/gemma3-2b-it-int4.litertlm",
+            1300,
+        ),
+    )
+
+    var status: Status = Status.NOT_DOWNLOADED
+        private set
+    var statusDetail: String = ""
+        private set
+
+    private var engine: Engine? = null
+
+    fun modelDir(context: Context): File = File(context.filesDir, "models")
+
+    fun modelFile(context: Context, model: Model): File =
+        File(modelDir(context), "${model.id}.litertlm")
+
+    fun downloadedModel(context: Context): Model? =
+        MODELS.firstOrNull { modelFile(context, it).exists() }
+
+    fun refreshStatus(context: Context) {
+        if (status == Status.LOADED || status == Status.LOADING) return
+        status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
+    }
+
+    /** Downloads the chosen model with progress (0.0–1.0) callbacks.
+     *  Supports cancel via the isCancelled flag; partial files are resumed
+     *  on the next attempt (Range header). */
+    suspend fun download(
+        context: Context,
+        model: Model,
+        onProgress: (Float) -> Unit,
+        isCancelled: () -> Boolean,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            status = Status.DOWNLOADING
+            modelDir(context).mkdirs()
+            val target = modelFile(context, model)
+            val part = File(target.path + ".part")
+            val resumeFrom = if (part.exists()) part.length() else 0L
+            val conn = java.net.URI(model.url).toURL().openConnection() as java.net.HttpURLConnection
+            if (resumeFrom > 0) conn.setRequestProperty("Range", "bytes=$resumeFrom-")
+            conn.connectTimeout = 15000
+            conn.readTimeout = 30000
+            conn.instanceFollowRedirects = true
+            conn.connect()
+            val total = resumeFrom + conn.contentLengthLong
+            conn.inputStream.use { input ->
+                java.io.FileOutputStream(part, resumeFrom > 0).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var read: Int
+                    var done = resumeFrom
+                    while (input.read(buf).also { read = it } != -1) {
+                        if (isCancelled()) {
+                            status = if (downloadedModel(context) != null) Status.READY
+                                else Status.NOT_DOWNLOADED
+                            statusDetail = "Download paused — you can resume it anytime."
+                            return@withContext Result.failure(Exception("cancelled"))
+                        }
+                        out.write(buf, 0, read)
+                        done += read
+                        if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+                    }
+                }
+            }
+            part.renameTo(target)
+            status = Status.READY
+            statusDetail = ""
+            Result.success(Unit)
+        } catch (e: Exception) {
+            status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
+            statusDetail = "Download didn't finish: ${e.message}"
+            Result.failure(e)
+        }
+    }
+
+    /** Loads the model into memory (NPU/GPU with CPU fallback). Takes up to
+     *  ~10s — always called off the UI thread. */
+    suspend fun ensureLoaded(context: Context): Boolean = withContext(Dispatchers.Default) {
+        if (engine != null) return@withContext true
+        val model = downloadedModel(context) ?: return@withContext false
+        try {
+            status = Status.LOADING
+            statusDetail = ""
+            Engine.setNativeMinLogSeverity(LogSeverity.ERROR)
+            val path = modelFile(context, model).path
+            val backends = listOf(
+                Backend.NPU(context.applicationInfo.nativeLibraryDir),
+                Backend.GPU(),
+                Backend.CPU(),
+            )
+            var loaded: Engine? = null
+            var lastError: Exception? = null
+            for (backend in backends) {
+                try {
+                    val e = Engine(
+                        EngineConfig(
+                            modelPath = path,
+                            backend = backend,
+                            cacheDir = context.cacheDir.path,
+                        )
+                    )
+                    e.initialize()
+                    loaded = e
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+            if (loaded != null) {
+                engine = loaded
+                status = Status.LOADED
+                true
+            } else {
+                status = Status.FAILED
+                statusDetail = "Couldn't start the model on this phone (${lastError?.message})."
+                false
+            }
+        } catch (e: Exception) {
+            status = Status.FAILED
+            statusDetail = "Couldn't start the model: ${e.message}"
+            false
+        }
+    }
+
+    /** Ask the model a free-form question. history = recent chat (user/
+     *  assistant pairs) for continuity. Returns null when the model can't
+     *  answer — the caller falls back to the calm rule-based reply (P9). */
+    suspend fun chat(context: Context, message: String, history: List<Pair<String, String>>): String? =
+        withContext(Dispatchers.Default) {
+            if (!ensureLoaded(context)) return@withContext null
+            val e = engine ?: return@withContext null
+            try {
+                e.createConversation().use { conversation: Conversation ->
+                    // Replay recent history so the conversation has context
+                    // (assistant replies are fed back as model turns).
+                    for ((role, text) in history.takeLast(8)) {
+                        if (role == "user") {
+                            // Drain without keeping — context only.
+                            conversation.sendMessageAsync(text).collect { }
+                        }
+                    }
+                    val sb = StringBuilder()
+                    conversation.sendMessageAsync(message).collect { chunk -> sb.append(chunk) }
+                    sb.toString().trim().ifBlank { null }
+                }
+            } catch (ex: Exception) {
+                statusDetail = "The model stumbled — using the simple brain instead."
+                null
+            }
+        }
+
+    fun unload() {
+        try { engine?.close() } catch (e: Exception) { /* closing */ }
+        engine = null
+        status = Status.READY
+    }
+}

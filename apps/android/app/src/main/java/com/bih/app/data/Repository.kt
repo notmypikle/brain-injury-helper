@@ -3,29 +3,42 @@ package com.bih.app.data
 import android.content.Context
 import com.bih.app.data.local.LocalBrain
 import com.bih.app.data.local.LocalDb
+import com.bih.app.data.llm.LocalLlm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // The app's own data + brain (v0.2.0 — the self-contained release).
 // Screens talk to THIS, not to the network: chat, reminders, notes,
 // routines and calm mode all work with no Termux and no server.
-// The helper API stays as an OPTIONAL add-on (bigger-brain LLM chat,
-// paperwork templates) — see docs/APP_STORE_ROADMAP.md.
-class Repository(context: Context) {
+// The helper API stays as an OPTIONAL add-on (paperwork templates) —
+// see docs/APP_STORE_ROADMAP.md.
+class Repository(private val appContext: Context) {
 
     class RepoException(message: String) : Exception(message)
 
-    private val db = LocalDb(context.applicationContext)
+    private val db = LocalDb(appContext.applicationContext)
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
     // --- Chat brain ---
     // Returns null when no local intent matches — the caller may then try
-    // the optional helper for free-form chat, else use fallbackReply().
+    // the bigger brain, else use fallbackReply().
     suspend fun brainReply(message: String): LocalBrain.BrainReply? =
         io { LocalBrain.respond(db, message) }
 
     fun fallbackReply(): String = LocalBrain.FALLBACK
+
+    // Free-form Q&A (Phase A.5 — the user-OWNED bigger brain): tries the
+    // on-device open model the user downloaded. Returns null when no model
+    // is ready or it can't answer — the caller uses fallbackReply().
+    // Privacy: only the question + recent chat go to the model, never
+    // database contents (S5/S10, same rule as the API's llm.py).
+    suspend fun brainChat(
+        message: String,
+        history: List<Pair<String, String>>,
+    ): String? = io {
+        LocalLlm.chat(appContext, message, history)
+    }
 
     // --- Notes ---
     suspend fun listNotes(): List<Note> = io { db.listNotes() }
