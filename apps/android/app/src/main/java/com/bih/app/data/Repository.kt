@@ -10,19 +10,19 @@ import kotlinx.coroutines.withContext
 // The app's own data + brain (v0.2.0 — the self-contained release).
 // Screens talk to THIS, not to the network: chat, reminders, notes,
 // routines and calm mode all work with no Termux and no server.
-// The helper API stays as an OPTIONAL add-on (paperwork templates) —
-// see docs/APP_STORE_ROADMAP.md.
+// The helper API stays as an OPTIONAL add-on (bigger-brain LLM chat,
+// paperwork templates) — see docs/APP_STORE_ROADMAP.md.
 class Repository(private val appContext: Context) {
 
     class RepoException(message: String) : Exception(message)
 
     private val db = LocalDb(appContext.applicationContext)
 
-    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
     // --- Chat brain ---
     // Returns null when no local intent matches — the caller may then try
-    // the bigger brain, else use fallbackReply().
+    // the optional helper for free-form chat, else use fallbackReply().
     suspend fun brainReply(message: String): LocalBrain.BrainReply? =
         io { LocalBrain.respond(db, message) }
 
