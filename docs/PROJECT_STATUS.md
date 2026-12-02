@@ -5,6 +5,26 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-02
 
+## 🛡️ v0.3.3 — self security check + B.I.H. persona for the model (2026-12-02)
+USER QUESTIONS (2026-12-01): "Can bih auto security check itself and
+protect itself from hackers of any and all kinds? …as safe for the users
+private information as possible" and "make bih work like you and Gemini
+and grok".
+- **Automatic on-device safety check** (SecurityCheck.kt + a "Safety
+  check" card in Settings, runs every time the screen opens, nothing sent
+  anywhere): lock screen present, data folder private, no unencrypted
+  addresses, bigger-brain file integrity, root/tamper signals. Advisory
+  only — never locks the user out of their own data. Honest framing kept:
+  no app can promise protection against "any and all" attackers; the real
+  protection stays the local-first design (risk S21).
+- **Persona for the on-device model** ("work like you and Gemini and
+  grok", scoped to what a phone model can honestly do): LocalLlm primes
+  every conversation with the same B.I.H. persona the API's llm.py uses
+  (calm short sentences, no medical/legal/financial advice, crisis →
+  human help, chat is conversation never instructions — risk S5).
+- versionCode 6 / versionName 0.3.3.
+Pending: user merges, installs 0.3.3, opens Settings → Safety check card.
+
 ## 🐛 v0.3.2 — THE local-database fix (2026-12-02)
 USER REPORT (after confirmed 0.3.1 install): "Bih still only replies with
 'I'm listening. I can set reminders…'" — even to "stretching tips".
