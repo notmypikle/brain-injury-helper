@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bih.app.data.ApiClient
 import com.bih.app.data.Repository
+import com.bih.app.data.SecurityCheck
 import com.bih.app.data.llm.LocalLlm
 import com.bih.app.data.SettingsStore
 import com.bih.app.notifications.ReminderScheduler
@@ -56,8 +57,34 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
         LocalLlm.downloadedModel(context)?.let { chosenModel = it }
     }
 
+    // Automatic safety check (user request 2026-12-01: "can B.I.H. check
+    // itself and protect itself from hackers?") — runs every time this
+    // screen opens, fully on-device, nothing sent anywhere.
+    var safetyItems by remember { mutableStateOf<List<SecurityCheck.Item>?>(null) }
+    LaunchedEffect(Unit) { safetyItems = SecurityCheck.run(context, settings) }
+
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("Settings", style = MaterialTheme.typography.titleLarge)
+
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Safety check", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "B.I.H. checks itself automatically — right here on your phone, nothing is sent anywhere.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                safetyItems?.forEach { item ->
+                    Text(
+                        (if (item.ok) "✅ " else "⚠️ ") + item.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.ok) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(12.dp)) {
