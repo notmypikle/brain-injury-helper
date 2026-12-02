@@ -27,11 +27,24 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VE
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(SCHEMA)
+        createTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the first on-device schema; nothing to upgrade yet.
+        // Bug fix 2026-12-02 (risk P17): version 1's onCreate passed the
+        // whole schema to ONE execSQL — Android's execSQL only runs the
+        // FIRST statement, so the reminders, routines and profile tables
+        // were never created and every db-backed chat intent (incl.
+        // stretching, which checks routines) silently fell back. Version 2
+        // re-runs the schema; all statements are CREATE TABLE IF NOT
+        // EXISTS, so this is safe on healthy databases too.
+        createTables(db)
+    }
+
+    private fun createTables(db: SQLiteDatabase) {
+        // One statement per execSQL — execSQL executes a single statement
+        // only (P17: bundling them silently created just the first table).
+        for (statement in SCHEMA_STATEMENTS) db.execSQL(statement)
     }
 
     fun countRows(table: String): Int {
@@ -189,33 +202,43 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VE
 
     companion object {
         private const val DB_NAME = "bih-local.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
 
-        private const val SCHEMA = """
+        // Kept as SEPARATE statements: SQLiteDatabase.execSQL executes one
+        // statement at a time (risk P17 — bundling created only `notes`).
+        private val SCHEMA_STATEMENTS = listOf(
+            """
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     text TEXT NOT NULL,
     folder TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
-);
+)
+""",
+            """
 CREATE TABLE IF NOT EXISTS reminders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     text TEXT NOT NULL,
     due_at TEXT NOT NULL,
     done INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
-);
+)
+""",
+            """
 CREATE TABLE IF NOT EXISTS routines (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     steps TEXT NOT NULL,
     created_at TEXT NOT NULL
-);
+)
+""",
+            """
 CREATE TABLE IF NOT EXISTS profile (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
-);
-"""
+)
+""",
+        )
     }
 }

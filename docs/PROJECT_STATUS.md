@@ -5,6 +5,26 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-02
 
+## 🐛 v0.3.2 — THE local-database fix (2026-12-02)
+USER REPORT (after confirmed 0.3.1 install): "Bih still only replies with
+'I'm listening. I can set reminders…'" — even to "stretching tips".
+ROOT CAUSE FOUND (risk P17): LocalDb.onCreate passed the whole schema to
+ONE execSQL — Android's execSQL only executes the FIRST statement, so the
+reminders, routines and profile tables were NEVER created on-device. Every
+db-backed chat intent (reminders, notes lists, routines, stretching — it
+checks routines) threw and silently fell back to "I'm listening…". This
+also explains the original "bih didnt give me stretching tips or routines"
+report on the old build.
+- Schema now runs as separate statements; DB_VERSION 2 re-runs it on
+  upgrade (all CREATE TABLE IF NOT EXISTS — safe on healthy DBs, repairs
+  broken ones without uninstalling).
+- Stretching intent hardened: the own-routine lookup is runCatching'd —
+  answers must never depend on the database being healthy.
+- versionCode 5 / versionName 0.3.2.
+Lesson logged in P17: on-device DB behavior needs a real-device or
+Robolectric test — compile-green CI cannot catch runtime schema bugs.
+Pending: user merges, installs 0.3.2, confirms "stretching tips" answers.
+
 ## 🏷️ v0.3.1 hotfix — version stamp (2026-12-02)
 USER REPORT: "it still isn't talking to me correctly" after installing the
 new APK. Root cause candidate: risk I8 — every CI build signs with a FRESH
