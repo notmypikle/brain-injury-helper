@@ -89,12 +89,41 @@ object LocalLlm {
             conn.readTimeout = 30000
             conn.instanceFollowRedirects = true
             conn.connect()
-            val total = resumeFrom + conn.contentLengthLong
+            // Pre-check (user rule: never start a big download blind — read
+            // the host's answer FIRST and say honestly what happened).
+            when (val code = conn.responseCode) {
+                401, 403 -> {
+                    status = Status.NOT_DOWNLOADED
+                    statusDetail = "The model host (Hugging Face) wants a sign-in and a license " +
+                        "okay before it gives out this file, so the download can't start by " +
+                        "itself. We're fixing this — the rest of B.I.H. keeps working without it."
+                    conn.disconnect()
+                    return@withContext Result.failure(Exception("model host refused ($code)"))
+                }
+                404 -> {
+                    status = Status.NOT_DOWNLOADED
+                    statusDetail = "The model file has moved. An app update will carry the fresh address."
+                    conn.disconnect()
+                    return@withContext Result.failure(Exception("model file not found (404)"))
+                }
+            }
+            if (conn.responseCode !in 200..299) {
+                status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
+                statusDetail = "The download was refused (code ${conn.responseCode}). " +
+                    "Check your internet and try again — pauses and retries are safe."
+                conn.disconnect()
+                return@withContext Result.failure(Exception("http ${conn.responseCode}"))
+            }
+            // If we asked to resume but the server answered 200 (whole file)
+            // instead of 206 (the remainder), appending would CORRUPT the
+            // file — start over from byte 0 instead. (Bug fix 2026-12-01.)
+            val appending = resumeFrom > 0 && conn.responseCode == 206
+            var done = if (appending) resumeFrom else 0L
+            val total = done + conn.contentLengthLong
             conn.inputStream.use { input ->
-                java.io.FileOutputStream(part, resumeFrom > 0).use { out ->
+                java.io.FileOutputStream(part, appending).use { out ->
                     val buf = ByteArray(64 * 1024)
                     var read: Int
-                    var done = resumeFrom
                     while (input.read(buf).also { read = it } != -1) {
                         if (isCancelled()) {
                             status = if (downloadedModel(context) != null) Status.READY
@@ -107,6 +136,15 @@ object LocalLlm {
                         if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
                     }
                 }
+            }
+            // Integrity check: a truncated file would crash the model loader
+            // later — refuse it now and say so. (Bug fix 2026-12-01.)
+            if (total > 0 && part.length() != total) {
+                part.delete()
+                status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
+                statusDetail = "The download came through incomplete, so I removed it. " +
+                    "Tap \"Download my brain\" again — it will start fresh."
+                return@withContext Result.failure(Exception("incomplete download"))
             }
             part.renameTo(target)
             status = Status.READY

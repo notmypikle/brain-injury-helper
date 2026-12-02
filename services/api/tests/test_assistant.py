@@ -77,6 +77,35 @@ def test_routine_walkthrough(client):
     assert "1. Wake up" in reply and "2. Take meds" in reply
 
 
+def test_stretching_tips_answered(client):
+    # Real-user miss 2026-12-01: "bih didnt give me stretching tips".
+    reply = chat(client, "can you give me some stretching tips?")
+    assert "Neck" in reply
+    assert "I don't have a routine" not in reply
+
+
+def test_stretching_routine_gives_tips_not_a_scolding(client):
+    # "stretching routine" used to hit the routine lookup and answer
+    # "I don't have a routine called 'stretching'".
+    reply = chat(client, "stretching routine")
+    assert "Neck" in reply
+    assert "I don't have a routine called" not in reply
+
+
+def test_own_stretching_routine_walks_through_with_tips(client):
+    client.post("/routines", json={"name": "stretching", "steps": ["Neck rolls", "Arm circles"]})
+    reply = chat(client, "stretching routine")
+    assert "1. Neck rolls" in reply  # their own routine still wins first
+    assert "Hold 10 seconds" in reply  # plus the gentle tips
+
+
+def test_remind_me_to_stretch_still_asks_when(client):
+    # The stretching intent must not swallow reminder requests.
+    reply = chat(client, "remind me to stretch")
+    assert "When should I remind you" in reply
+    assert client.get("/reminders").json() == []
+
+
 def test_fallback_helps_without_echoing(client):
     reply = chat(client, "flibberty gibbet")
     assert "reminder" in reply  # points at capabilities

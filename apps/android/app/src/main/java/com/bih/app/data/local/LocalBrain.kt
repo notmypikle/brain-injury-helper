@@ -77,6 +77,27 @@ object LocalBrain {
             "• If it gets to be too much, tap the \"Too much\" button and I'll help you slow down.\n" +
             "One thing at a time is enough. You're doing fine."
 
+    // Real-user miss (2026-12-01): "bih didnt give me stretching tips or
+    // routines" — "stretching routine" hit the routine lookup ("I don't
+    // have a routine called 'stretching'") and "stretching tips" fell to
+    // the fallback. Gentle movement is everyday brain-injury self-care —
+    // answer on-device, and run BEFORE the routine intent on purpose.
+    private val STRETCHING_RE = Regex(
+        """\b(stretch|stretches|stretching)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private const val STRETCHING_REPLY =
+        "Gentle stretching can really help a stiff or tired body. Go slowly, " +
+            "and stop if anything hurts or makes you dizzy. 💙\n" +
+            "• Neck: tilt your ear toward one shoulder. Hold 10 seconds. Then the other side.\n" +
+            "• Shoulders: roll them up, back and down — 5 slow circles.\n" +
+            "• Side: reach one arm overhead, lean gently sideways. Hold 10 seconds. Switch arms.\n" +
+            "• Back: sit tall and twist gently to one side. Hold 10 seconds. Switch sides.\n" +
+            "• Legs: sitting down, straighten one leg out in front, then lower it. A few each side.\n" +
+            "Breathe slowly through every stretch — never bounce or force it. " +
+            "If your doctor or physio gave you stretches, theirs always come first.\n" +
+            "Want a nudge? Say \"remind me to stretch at 10 am\"."
+
     val FALLBACK =
         "I'm listening. I can set reminders, save notes, walk through " +
             "routines, or help with paperwork — just tell me which you'd like."
@@ -142,6 +163,7 @@ object LocalBrain {
         listDayIntent(db, message)?.let { return it }
         notesListIntent(db, message)?.let { return it }
         pacingIntent(message)?.let { return it }
+        stretchingIntent(db, message)?.let { return it }
         timeIntent(message)?.let { return it }
         dateIntent(message)?.let { return it }
         weatherIntent(message)?.let { return it }
@@ -338,6 +360,22 @@ object LocalBrain {
 
     private fun pacingIntent(message: String): String? =
         if (PACING_RE.containsMatchIn(message)) PACING_REPLY else null
+
+    // --- Stretching (gentle movement self-care) ----------------------------
+
+    /** If the user made their OWN stretching routine, walk through it and
+     *  still attach the tips; otherwise just give the tips. */
+    private fun stretchingIntent(db: LocalDb, message: String): String? {
+        if (!STRETCHING_RE.containsMatchIn(message)) return null
+        val own = db.listRoutines().firstOrNull {
+            it.name.lowercase() in listOf("stretch", "stretches", "stretching")
+        }
+        if (own != null) {
+            val steps = own.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
+            return "Your ${own.name} routine — one step at a time:\n$steps\n\n" + STRETCHING_REPLY
+        }
+        return STRETCHING_REPLY
+    }
 
     // --- Time / date / weather / news (device-local answers) ----------------
 
