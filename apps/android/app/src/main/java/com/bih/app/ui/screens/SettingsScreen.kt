@@ -254,5 +254,16 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
             )
             null -> Unit
         }
+
+        // Version stamp (user report 2026-12-02: "it still isn't talking
+        // to me correctly" — turned out we couldn't tell WHICH build was
+        // on the phone, because updates with a fresh CI key fail and the
+        // old version silently stays installed, risk I8). Now the version
+        // is always visible here and in Android's App info.
+        Text(
+            "B.I.H. version " + com.bih.app.BuildConfig.VERSION_NAME,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 24.dp),
+        )
     }
 }
