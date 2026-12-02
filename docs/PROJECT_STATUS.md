@@ -3,7 +3,26 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
+
+## 🏷️ v0.3.1 hotfix — version stamp (2026-12-02)
+USER REPORT: "it still isn't talking to me correctly" after installing the
+new APK. Root cause candidate: risk I8 — every CI build signs with a FRESH
+debug key, so updates fail ("App not installed") and the OLD version
+silently stays on the phone. The app also never showed its version
+anywhere, so we couldn't even tell which build was installed.
+- versionCode 4 / versionName 0.3.1 (was 3 / 0.3.0).
+- Settings screen now shows "B.I.H. version X" at the bottom — version
+  checks take one glance from now on.
+- I8 proper fix (persistent signing key) needs a keystore + repo secrets;
+  the Copilot environment is not allowed to mint signing keys, so the
+  steps are written up in the risk map for a one-time manual setup.
+- If the on-device bigger-brain model was downloaded earlier, free-form
+  questions go to the tiny 1B model and can sound "weird" — expected for
+  a phone-sized model; the v0.3.2 persona improves this. Stretching and
+  other intents are answered locally BEFORE the model either way.
+Pending: user uninstalls the old B.I.H. (data warning — I8), installs the
+new APK, checks Settings shows 0.3.1, retests "stretching tips".
 
 ## 🔧 v0.3.1 — stretching answers + honest downloads (2026-12-01)
 USER REPORT: "bih didnt give me stretching tips or routines"
