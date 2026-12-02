@@ -70,6 +70,24 @@ PACING_REPLY = (
     "One thing at a time is enough. You're doing fine."
 )
 
+# Stretching (real-user miss 2026-12-01: "bih didnt give me stretching
+# tips or routines" — "stretching routine" hit the routine lookup and
+# "stretching tips" the fallback). Runs BEFORE the routine intent on
+# purpose. Mirror: LocalBrain.kt.
+STRETCHING_RE = re.compile(r"\b(stretch|stretches|stretching)\b", re.IGNORECASE)
+STRETCHING_REPLY = (
+    "Gentle stretching can really help a stiff or tired body. Go slowly, "
+    "and stop if anything hurts or makes you dizzy. \U0001F499\n"
+    "• Neck: tilt your ear toward one shoulder. Hold 10 seconds. Then the other side.\n"
+    "• Shoulders: roll them up, back and down — 5 slow circles.\n"
+    "• Side: reach one arm overhead, lean gently sideways. Hold 10 seconds. Switch arms.\n"
+    "• Back: sit tall and twist gently to one side. Hold 10 seconds. Switch sides.\n"
+    "• Legs: sitting down, straighten one leg out in front, then lower it. A few each side.\n"
+    "Breathe slowly through every stretch — never bounce or force it. "
+    "If your doctor or physio gave you stretches, theirs always come first.\n"
+    "Want a nudge? Say \"remind me to stretch at 10 am\"."
+)
+
 GREETING_RE = re.compile(
     r"^\s*(hi+|hello+|hey+|good (morning|afternoon|evening))\b", re.IGNORECASE
 )
@@ -120,6 +138,7 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
         _list_day_intent,
         _notes_list_intent,
         _pacing_intent,
+        _stretching_intent,
         _routine_intent,
         _greeting,
         _thanks,
@@ -309,6 +328,23 @@ def _pacing_intent(message: str, conn: sqlite3.Connection) -> str | None:
     if not PACING_RE.search(message):
         return None
     return PACING_REPLY
+
+
+def _stretching_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    """Stretching questions get real tips. If the user made their OWN
+    stretching routine, walk through it and still attach the tips."""
+    if not STRETCHING_RE.search(message):
+        return None
+    own = next(
+        (r for r in db.list_routines(conn)
+         if r["name"].lower() in ("stretch", "stretches", "stretching")),
+        None,
+    )
+    if own:
+        steps = "\n".join(f"{i}. {s}" for i, s in enumerate(own["steps"], 1))
+        return (f"Your {own['name']} routine — one step at a time:\n{steps}\n\n"
+                + STRETCHING_REPLY)
+    return STRETCHING_REPLY
 
 
 # --- Overstimulation / calm mode --------------------------------------------

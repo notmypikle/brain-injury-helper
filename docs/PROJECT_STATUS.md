@@ -5,6 +5,29 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-01
 
+## 🔧 v0.3.1 — stretching answers + honest downloads (2026-12-01)
+USER REPORT: "bih didnt give me stretching tips or routines"
+("stretching routine" hit the routine lookup → "I don't have a routine
+called 'stretching'" and tips fell through to the fallback).
+- **Stretching intent** (LocalBrain.kt + assistant.py, mirrored): gentle,
+  physio-deferring stretch tips run BEFORE the routine intent; if the user
+  made their OWN stretching routine, it walks through it AND attaches the
+  tips. "remind me to stretch" unaffected (reminders run first).
+  Regression tests added (tips / routine wording / own-routine / reminder
+  precedence — validated locally, all pass).
+- **Download honesty + safety** (LocalLlm.kt): pre-checks the host's
+  answer BEFORE streaming — 401/403 (host wants sign-in/license, e.g.
+  gated model) and 404 now say so in plain words instead of a cryptic
+  failure; resume-corruption fixed (server answering 200 to a Range
+  resume now restarts from byte 0 instead of appending the whole file);
+  post-download size verification deletes incomplete files with an
+  honest retry message.
+  KNOWN BLOCKER logged (risk I9): the Gemma litert-community URLs may
+  require Hugging Face sign-in/license acceptance — needs a verified
+  non-gated mirror or an opt-in token field. No unverified URLs ship
+  (project rule: verify every link/download before offering).
+Pending: CI build green, user installs v0.3.1, tries "stretching tips".
+
 ## 🧠 v0.3.0 — the user-OWNED bigger brain + app icon (2026-12-01)
 USER DECISION: no Google Gemini Nano ("it doesn't actually belong to me…
 I want to make something that belongs to each individual person") — but
