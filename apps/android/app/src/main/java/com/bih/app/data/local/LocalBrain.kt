@@ -364,12 +364,16 @@ object LocalBrain {
     // --- Stretching (gentle movement self-care) ----------------------------
 
     /** If the user made their OWN stretching routine, walk through it and
-     *  still attach the tips; otherwise just give the tips. */
+     *  still attach the tips; otherwise just give the tips. The routine
+     *  lookup is best-effort (runCatching): tips must NEVER depend on the
+     *  database being healthy — this is an answer, not a lookup (P17). */
     private fun stretchingIntent(db: LocalDb, message: String): String? {
         if (!STRETCHING_RE.containsMatchIn(message)) return null
-        val own = db.listRoutines().firstOrNull {
-            it.name.lowercase() in listOf("stretch", "stretches", "stretching")
-        }
+        val own = runCatching {
+            db.listRoutines().firstOrNull {
+                it.name.lowercase() in listOf("stretch", "stretches", "stretching")
+            }
+        }.getOrNull()
         if (own != null) {
             val steps = own.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
             return "Your ${own.name} routine — one step at a time:\n$steps\n\n" + STRETCHING_REPLY
