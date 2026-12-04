@@ -27,10 +27,12 @@ the query" (impossible) but:
    screen — the user always sees what goes where.)
 
 3. **The Middleman** (`data/ghost/GhostSearch.kt`) — the confirmed,
-   scrubbed query goes to DuckDuckGo's Instant Answer API over https:
-   no account, no tracking, no ad profile. No cookies are stored, no
-   session IDs, every request is fresh, and the query text is never
-   logged or written to disk anywhere in the app.
+   scrubbed query goes to privacy-respecting sources over https:
+   DuckDuckGo's Instant Answer API first (no account, no tracking),
+   then Wikipedia (nonprofit, no account) when DDG has nothing —
+   instant answers alone covered too little (user report 2026-12-04).
+   No cookies are stored, no session IDs, every request is fresh, and
+   the query text is never logged or written to disk anywhere in the app.
 
 ## Always-on rules
 

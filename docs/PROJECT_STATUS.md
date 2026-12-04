@@ -5,6 +5,25 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-04
 
+## 🔒 v0.5.0 — app lock + working brain download + better answers (2026-12-04)
+Three owner decisions in one batch:
+- **App lock** (owner request: "an actual lockscreen for bih with
+  fingerprint passcode verification"): Settings → "Lock B.I.H." toggle
+  (off by default; needs a phone lock screen). When on, B.I.H. shows a
+  lock gate on open and re-locks in the background — fingerprint or the
+  phone's passcode (BIOMETRIC_STRONG | DEVICE_CREDENTIAL), no bypass.
+- **Working brain download** (owner chose the ungated option): LFM3 1.7B
+  (chat-ready, ~850 MB) is now the default "bigger brain" — the Gemma
+  repos are sign-in-gated (risk I9). LFM3 is community-hosted, so after
+  download the app shows the file's SHA-256 fingerprint (trust-on-first-
+  use); the owner reads it off their phone and a later release PINS it —
+  after that any changed file is refused (risk S20).
+- **Ghost Mode answers more** (user report: everything said "no quick
+  answer"): Wikipedia fallback (nonprofit, no account) when DuckDuckGo
+  instant answers have nothing.
+versionCode 9 / 0.5.0. Pending: user installs, enables the lock, runs
+"Download my brain", sends the fingerprint for pinning, retries searches.
+
 ## 👻 v0.4.0 — GHOST MODE: private web search (2026-12-04)
 USER REQUEST (longstanding): "I want bih to be able to access the
 internet to search for answers like you can" — without outside companies

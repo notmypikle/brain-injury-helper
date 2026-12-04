@@ -1,5 +1,6 @@
 package com.bih.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -177,6 +178,47 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                         if (ghostOn) "On — say \"search for …\" in chat" else "Off",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Lock B.I.H. 🔒", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Ask for your fingerprint or phone passcode every time B.I.H. opens, " +
+                        "so nobody else can read your notes, reminders or forms.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                val canLock = remember {
+                    val km = context.getSystemService(Context.KEYGUARD_SERVICE)
+                        as android.app.KeyguardManager
+                    km.isDeviceSecure
+                }
+                var lockOn by remember { mutableStateOf(settings.appLock) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Switch(
+                        checked = lockOn,
+                        onCheckedChange = { lockOn = it; settings.appLock = it },
+                        enabled = canLock,
+                    )
+                    Text(
+                        if (lockOn) "On — locks when B.I.H. opens" else "Off",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                if (!canLock) {
+                    Text(
+                        "Set up a lock screen on your phone first (Android Settings → Security), then this can turn on.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
