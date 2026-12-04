@@ -5,6 +5,19 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-04
 
+## 🚑 v0.5.2 — hotfix: downloaded brain crashed chat (2026-12-04)
+USER REPORT: "Bih crashes when I ask questions" — free-form questions
+only, starting right after the LFM3 download finished. Root cause: the
+LFM3 file is built for LiteRT-LM 0.19.x; the app bundles 0.16.1 (newer
+needs Kotlin 2.3+). Loading it crashes NATIVELY — uncatchable, kills the
+app (risk P19). Also confirmed working: the app lock ("works perfectly").
+Fix: models built for a newer runtime are never load-attempted — chat
+honestly falls back to the on-device rule brain, and the downloaded file
+is KEPT (it will work once the runtime upgrade lands). Next: upgrade
+Kotlin + LiteRT-LM so LFM3 actually chats.
+versionCode 11 / 0.5.2. Lesson reinforced (P18/P19): native-model
+changes need an on-device test before release.
+
 ## 🚑 v0.5.1 — hotfix: app wouldn't open (2026-12-04)
 USER REPORT (minutes after 0.5.0): "Bih isn't opening at all now."
 Root cause: the app lock made MainActivity an AppCompatActivity, but

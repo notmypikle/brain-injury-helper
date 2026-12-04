@@ -29,6 +29,11 @@ object LocalLlm {
         val label: String,
         val url: String,
         val approxSizeMb: Int,
+        /** Built for a newer LiteRT-LM than the app bundles? Loading it
+         *  crashes NATIVELY (uncatchable — user report 2026-12-04: app died
+         *  on every free-form question after downloading LFM3). Never try
+         *  to load these until the runtime is upgraded (risk P19). */
+        val needsNewerRuntime: Boolean = false,
     )
 
     // Open models in LiteRT format on Hugging Face.
@@ -41,9 +46,13 @@ object LocalLlm {
     val MODELS = listOf(
         Model(
             "lfm3-1.7b",
-            "LFM3 — 1.7B (chat-ready, recommended)",
+            "LFM3 — 1.7B (downloads now; chats after the engine update)",
             "https://huggingface.co/cheesefelys/LFM3-1.7B-litertlm/resolve/main/lfm3-1.7b-int4.litertlm",
             850,
+            // Built with LiteRT-LM 0.19.x; the app bundles 0.16.1 (newer
+            // needs Kotlin 2.3+). Loading it natively crashes the app —
+            // skip loading until the runtime upgrade lands (P19).
+            needsNewerRuntime = true,
         ),
         Model(
             "gemma3-1b",
@@ -177,6 +186,16 @@ object LocalLlm {
     suspend fun ensureLoaded(context: Context): Boolean = withContext(Dispatchers.Default) {
         if (engine != null) return@withContext true
         val model = downloadedModel(context) ?: return@withContext false
+        // P19 (user report 2026-12-04): a model built for a newer runtime
+        // crashes NATIVELY on load — uncatchable, kills the app. Never
+        // attempt it; answer honestly and let the caller fall back.
+        if (model.needsNewerRuntime) {
+            status = Status.FAILED
+            statusDetail = "Your downloaded brain needs a newer engine — an update is on " +
+                "its way. Everything else in B.I.H. works; chat will use the simple brain " +
+                "for now. Your download is kept — it'll start working after the update."
+            return@withContext false
+        }
         try {
             status = Status.LOADING
             statusDetail = ""
