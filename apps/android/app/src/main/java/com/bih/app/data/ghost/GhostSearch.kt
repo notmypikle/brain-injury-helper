@@ -32,10 +32,16 @@ object GhostSearch {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    /** Blocking — always call from an IO dispatcher. Returns null when the
-     *  provider has no instant answer or is unreachable; the caller then
+    /** Blocking — always call from an IO dispatcher. Returns null when no
+     *  provider has an answer or both are unreachable; the caller then
      *  gives an honest message (never an error dump). */
-    fun search(scrubbedQuery: String): Result? {
+    fun search(scrubbedQuery: String): Result? =
+        duckDuckGo(scrubbedQuery) ?: wikipedia(scrubbedQuery)
+
+    /** DuckDuckGo Instant Answers — good for definitions, poor coverage
+     *  of everyday questions (user report 2026-12-04: "no quick answer"
+     *  for everything). Kept as first source; Wikipedia backs it up. */
+    private fun duckDuckGo(scrubbedQuery: String): Result? {
         return runCatching {
             val url = ENDPOINT + "?q=" +
                 URLEncoder.encode(scrubbedQuery, "UTF-8") +
@@ -48,6 +54,43 @@ object GhostSearch {
                 if (!resp.isSuccessful) return null
                 val body = resp.body?.string() ?: return null
                 parse(body)
+            }
+        }.getOrNull()
+    }
+
+    /** Wikipedia (Wikimedia Foundation — nonprofit, no account, no
+     *  tracking). Far broader coverage than instant answers: open search
+     *  finds the right page, the REST summary gives the first sentences. */
+    private fun wikipedia(scrubbedQuery: String): Result? {
+        return runCatching {
+            val searchUrl = "https://en.wikipedia.org/w/api.php?action=opensearch&limit=1" +
+                "&format=json&search=" + URLEncoder.encode(scrubbedQuery, "UTF-8")
+            val searchReq = Request.Builder()
+                .url(searchUrl)
+                .header("User-Agent", "BIH-Android (personal assistant)")
+                .build()
+            val title = client.newCall(searchReq).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val arr = org.json.JSONArray(resp.body?.string() ?: return null)
+                val titles = arr.optJSONArray(1)
+                if (titles == null || titles.length() == 0) return null
+                titles.getString(0)
+            }
+            val summaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary/" +
+                URLEncoder.encode(title, "UTF-8").replace("+", "%20")
+            val summaryReq = Request.Builder()
+                .url(summaryUrl)
+                .header("User-Agent", "BIH-Android (personal assistant)")
+                .build()
+            client.newCall(summaryReq).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val json = JSONObject(resp.body?.string() ?: return null)
+                val extract = json.optString("extract").trim()
+                if (extract.isEmpty()) return null
+                Result(
+                    extract.take(MAX_ANSWER_CHARS),
+                    "https://en.wikipedia.org/wiki/" + title.replace(" ", "_"),
+                )
             }
         }.getOrNull()
     }

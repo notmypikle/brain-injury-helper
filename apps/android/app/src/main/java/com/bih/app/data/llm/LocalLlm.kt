@@ -31,18 +31,29 @@ object LocalLlm {
         val approxSizeMb: Int,
     )
 
-    // Open models in LiteRT format (litert-community on Hugging Face).
-    // 1B first: smallest, friendliest on battery; the user can pick bigger.
+    // Open models in LiteRT format on Hugging Face.
+    // LFM3 first (owner decision 2026-12-04): chat-ready and NOT sign-in
+    // gated — the Gemma repos require a Hugging Face login + license
+    // acceptance (risk I9), so the app download is refused with the honest
+    // 401/403 message. LFM3 is community-hosted: after download the app
+    // shows the file's SHA-256 fingerprint so it can be verified and
+    // pinned (risk S20; trust-on-first-use, pin follows once verified).
     val MODELS = listOf(
         Model(
+            "lfm3-1.7b",
+            "LFM3 — 1.7B (chat-ready, recommended)",
+            "https://huggingface.co/cheesefelys/LFM3-1.7B-litertlm/resolve/main/lfm3-1.7b-int4.litertlm",
+            850,
+        ),
+        Model(
             "gemma3-1b",
-            "Gemma 3 — 1B (smallest, fastest)",
+            "Gemma 3 — 1B (smallest; needs Hugging Face sign-in)",
             "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.litertlm",
             550,
         ),
         Model(
             "gemma3-2b",
-            "Gemma 3 — 2B (smarter, needs a strong phone)",
+            "Gemma 3 — 2B (needs a strong phone + Hugging Face sign-in)",
             "https://huggingface.co/litert-community/Gemma3-2B-IT/resolve/main/gemma3-2b-it-int4.litertlm",
             1300,
         ),
@@ -148,7 +159,11 @@ object LocalLlm {
             }
             part.renameTo(target)
             status = Status.READY
-            statusDetail = ""
+            // Fingerprint for verification (owner rule: verify every
+            // download). LFM3 is community-hosted, so after the first
+            // download the user can check this SHA-256 and it gets pinned
+            // in a later release (risk S20/I9).
+            statusDetail = "Fingerprint (SHA-256): " + sha256(target).take(16) + "…"
             Result.success(Unit)
         } catch (e: Exception) {
             status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
@@ -254,5 +269,15 @@ object LocalLlm {
         try { engine?.close() } catch (e: Exception) { /* closing */ }
         engine = null
         status = Status.READY
+    }
+
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            var read: Int
+            while (input.read(buf).also { read = it } != -1) digest.update(buf, 0, read)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

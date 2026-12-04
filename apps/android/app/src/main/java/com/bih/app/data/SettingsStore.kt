@@ -27,6 +27,13 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_GHOST, false)
         set(value) = prefs.edit().putBoolean(KEY_GHOST, value).apply()
 
+    // App lock (user request 2026-12-04): require fingerprint or the
+    // phone's passcode before B.I.H. opens. Off by default; enabling it
+    // requires a secure lock screen (checked in Settings).
+    var appLock: Boolean
+        get() = prefs.getBoolean(KEY_APP_LOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK, value).apply()
+
     // Local copy of the paperwork profile, written whenever the app fetches
     // or saves the profile. The autofill service reads ONLY this cache — it
     // never makes network calls while filling a form. Encrypted at rest.
@@ -44,6 +51,7 @@ class SettingsStore(context: Context) {
         private const val KEY_KEY = "api_key"
         private const val KEY_PROFILE = "profile_cache"
         private const val KEY_GHOST = "ghost_mode"
+        private const val KEY_APP_LOCK = "app_lock"
         // Default for the real setup (see docs/PHONE_SETUP.md): the API
         // runs in Termux on the SAME phone, so loopback is correct.
         // Emulator developers: use http://10.0.2.2:8000 instead.
