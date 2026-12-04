@@ -5,6 +5,16 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-04
 
+## 🚑 v0.5.1 — hotfix: app wouldn't open (2026-12-04)
+USER REPORT (minutes after 0.5.0): "Bih isn't opening at all now."
+Root cause: the app lock made MainActivity an AppCompatActivity, but
+Theme.BIH extends android:Theme.Material — AppCompatActivity requires an
+AppCompat theme and CRASHES on launch without one. Fix: FragmentActivity
+instead (BiometricPrompt only needs that; no theme requirement). Lesson
+logged (risk P18): changes to the activity class need a launch smoke
+test — CI compiles but never launches the app.
+versionCode 10 / 0.5.1.
+
 ## 🔒 v0.5.0 — app lock + working brain download + better answers (2026-12-04)
 Three owner decisions in one batch:
 - **App lock** (owner request: "an actual lockscreen for bih with

@@ -13,8 +13,8 @@ android {
         applicationId = "com.bih.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.5.0"
+        versionCode = 10
+        versionName = "0.5.1"
     }
 
     buildTypes {
@@ -44,8 +44,10 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
     // App lock (user request 2026-12-04): fingerprint or phone passcode
-    // before B.I.H. opens. BiometricPrompt needs a FragmentActivity.
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    // before B.I.H. opens. BiometricPrompt needs a FragmentActivity — NOT
+    // AppCompatActivity: Theme.BIH isn't an AppCompat theme and
+    // AppCompatActivity crashed the app on launch (v0.5.0 hotfix 0.5.1).
+    implementation("androidx.fragment:fragment:1.8.5")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
