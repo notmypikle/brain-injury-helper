@@ -21,6 +21,12 @@ class SettingsStore(context: Context) {
             ?: ""
         set(value) = prefs.edit().putString(KEY_KEY, KeystoreCipher.encrypt(value)).apply()
 
+    // Ghost Mode (private web search): opt-in, OFF by
+    // default. Not sensitive, so plaintext prefs are fine.
+    var ghostMode: Boolean
+        get() = prefs.getBoolean(KEY_GHOST, false)
+        set(value) = prefs.edit().putBoolean(KEY_GHOST, value).apply()
+
     // Local copy of the paperwork profile, written whenever the app fetches
     // or saves the profile. The autofill service reads ONLY this cache — it
     // never makes network calls while filling a form. Encrypted at rest.
@@ -37,6 +43,7 @@ class SettingsStore(context: Context) {
         private const val KEY_URL = "api_url"
         private const val KEY_KEY = "api_key"
         private const val KEY_PROFILE = "profile_cache"
+        private const val KEY_GHOST = "ghost_mode"
         // Default for the real setup (see docs/PHONE_SETUP.md): the API
         // runs in Termux on the SAME phone, so loopback is correct.
         // Emulator developers: use http://10.0.2.2:8000 instead.

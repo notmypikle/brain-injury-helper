@@ -1,6 +1,8 @@
 package com.bih.app.data
 
 import android.content.Context
+import com.bih.app.data.ghost.GhostQuery
+import com.bih.app.data.ghost.GhostSearch
 import com.bih.app.data.local.LocalBrain
 import com.bih.app.data.local.LocalDb
 import com.bih.app.data.llm.LocalLlm
@@ -38,6 +40,40 @@ class Repository(private val appContext: Context) {
         history: List<Pair<String, String>>,
     ): String? = io {
         LocalLlm.chat(appContext, message, history)
+    }
+
+    // --- Ghost Mode (private web search) -------------
+
+    private val settings by lazy { SettingsStore(appContext.applicationContext) }
+
+    /** "search for X" / "look up X" / "google X" — explicit search
+     *  requests only; normal chat never touches the network. */
+    private val SEARCH_RE = Regex(
+        """\b(?:search (?:for|the web for)?|look ?up|google) (.+?)\??\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** True when the user typed an explicit search request. */
+    fun isSearchRequest(message: String): Boolean = SEARCH_RE.containsMatchIn(message)
+
+    /** Ghost Mode is opt-in, off by default (owner rule: nothing leaves
+     *  the phone unless the user turns it on). */
+    fun ghostModeOn(): Boolean = settings.ghostMode
+
+    /** Scrubs the requested search text: strips profile values and
+     *  PII-shaped text. Returns the exact query that WOULD be sent — the
+     *  UI shows it to the user for confirmation before anything goes out
+     *  (confirm-before-send, same principle as autofill). */
+    suspend fun scrubSearch(message: String): String = io {
+        val m = SEARCH_RE.find(message) ?: return@io ""
+        val raw = m.groupValues[1].trim()
+        GhostQuery.scrub(raw, db.getProfile().values)
+    }
+
+    /** Runs a confirmed, already-scrubbed query. Never call with raw chat
+     *  text — scrub + user confirmation come first. */
+    suspend fun ghostSearch(scrubbedQuery: String): GhostSearch.Result? = io {
+        GhostSearch.search(scrubbedQuery)
     }
 
     // --- Notes ---

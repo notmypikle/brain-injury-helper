@@ -3,7 +3,36 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-02
+Last updated: 2026-12-04
+
+## 👻 v0.4.0 — GHOST MODE: private web search (2026-12-04)
+USER REQUEST (longstanding): "I want bih to be able to access the
+internet to search for answers like you can" — without outside companies
+learning anything about the user. Owner approved public release
+2026-12-04. Full design: docs/GHOST_MODE.md. The rule: companies may
+see words, never WHO asked.
+- **The Scrambler** (`data/ghost/GhostQuery.kt`): strips every local
+  profile value (names, DOB, address, conditions) + emails/phones/
+  ID-numbers/URLs from any outbound query.
+- **Confirm-before-send**: chat shows the EXACT outbound words and waits
+  for "yes" — anything else cancels, nothing is sent.
+- **The Middleman** (`data/ghost/GhostSearch.kt`): DuckDuckGo Instant
+  Answer API over https — no account, no cookies, no query log anywhere.
+- Settings → "Private web search (Ghost Mode)" toggle — opt-in, OFF by
+  default. Only explicit "search for / look up / google" requests
+  trigger it. Crisis check + all local intents still run first; weather/
+  news pointers now mention Ghost Mode.
+- PQC question answered (owner asked 2026-12-04): quantum-safe transport
+  arrives free via the Android network stack (hybrid ML-KEM) — nothing
+  to build; logged as monitored risk S22.
+- KNOWN LIMIT: this environment's DNS blocks outbound calls, so the
+  DuckDuckGo endpoint could NOT be live-verified before shipping
+  (owner's verify-every-link rule) — it's the documented stable Instant
+  Answer API, Ghost Mode is off by default, and unreachable-provider
+  gets an honest message. Pending: on-device verification by the user.
+- versionCode 7 / versionName 0.4.0.
+Pending: user installs v0.4.0, turns on Ghost Mode, tries
+"search for brain injury memory tips", confirms the yes/no flow.
 
 ## 🛡️ v0.3.3 — self security check + B.I.H. persona for the model (2026-12-02)
 USER QUESTIONS (2026-12-01): "Can bih auto security check itself and

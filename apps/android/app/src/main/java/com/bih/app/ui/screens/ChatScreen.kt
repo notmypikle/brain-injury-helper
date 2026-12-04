@@ -102,6 +102,9 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
     // Losing a train of thought is costly — surgical cleanup matters.
     var selectMode by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<Int>() }
+    // Ghost Mode: a scrubbed query waiting for the
+    // user's yes. Transient on purpose — leaving the screen cancels it.
+    var pendingGhostQuery by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val context = LocalContext.current
@@ -194,6 +197,38 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
         messages.add(Message(text, fromUser = true))
         ChatState.save()
         scope.launch {
+            // Ghost Mode confirmation step: if a
+            // scrubbed query is waiting, this message is the user's answer.
+            val pending = pendingGhostQuery
+            if (pending != null) {
+                pendingGhostQuery = null
+                val yes = text.lowercase(Locale.ENGLISH)
+                    .trim().trimEnd('.', '!') in listOf("yes", "y", "yeah", "yep", "ok", "okay", "send", "go ahead", "do it")
+                if (yes) {
+                    messages.add(Message("Looking that up privately…", fromUser = false))
+                    ChatState.save()
+                    val result = try { repo.ghostSearch(pending) } catch (e: Exception) { null }
+                    val reply = when {
+                        result != null -> {
+                            "Here's what I found (nothing about you was shared — only those words):\n\n" +
+                                result.text +
+                                (result.sourceUrl?.let { "\n\nMore: $it" } ?: "")
+                        }
+                        else -> "I looked, but there's no quick answer for that one. " +
+                            "It might be worth a fuller search in your browser — or ask me another way."
+                    }
+                    messages.add(Message(reply, fromUser = false))
+                    speak(reply)
+                } else {
+                    val reply = "No problem — nothing was sent anywhere. 💙"
+                    messages.add(Message(reply, fromUser = false))
+                    speak(reply)
+                }
+                ChatState.save()
+                busy = false
+                listState.animateScrollToItem(messages.size - 1)
+                return@launch
+            }
             // ON-DEVICE FIRST (v0.2.0 — the self-contained release): crisis
             // check, reminders, notes, routines, calm mode and the everyday
             // answers all happen inside the app. No Termux, no "can't reach
@@ -203,6 +238,33 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
             if (local != null) {
                 messages.add(Message(local.text, fromUser = false, isSafety = local.isSafety))
                 speak(local.text)
+            } else if (repo.isSearchRequest(text)) {
+                // Ghost Mode: explicit "search for …"
+                // requests. Opt-in, scrubbed, confirm-before-send — and the
+                // crisis check + local intents above always run first.
+                if (!repo.ghostModeOn()) {
+                    val reply = "I can look things up for you — privately. It's called Ghost Mode " +
+                        "and it's off by default: turn it on in Settings (\"Private web search\"). " +
+                        "Nothing is ever sent unless you say yes first. 💙"
+                    messages.add(Message(reply, fromUser = false))
+                    speak(reply)
+                } else {
+                    val scrubbed = try { repo.scrubSearch(text) } catch (e: Exception) { "" }
+                    if (scrubbed.isBlank()) {
+                        val reply = "That question is all personal details, so I won't send it " +
+                            "anywhere — even privately. Try asking it in a general way, like " +
+                            "\"search for brain injury memory tips\"."
+                        messages.add(Message(reply, fromUser = false))
+                        speak(reply)
+                    } else {
+                        pendingGhostQuery = scrubbed
+                        val reply = "I can look that up privately. I'd send exactly this — " +
+                            "nothing about you, just these words:\n\n\"$scrubbed\"\n\n" +
+                            "Say \"yes\" to send it, or anything else to cancel."
+                        messages.add(Message(reply, fromUser = false))
+                        speak(reply)
+                    }
+                }
             } else {
                 // Free-form question — the user-OWNED on-device model
                 // answers first (Phase A.5: the open model they downloaded,

@@ -153,6 +153,35 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
             }
         }
 
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Private web search (Ghost Mode)", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Lets B.I.H. look things up for you — without anyone knowing it's you. " +
+                        "Before anything is sent, B.I.H. removes your personal details and shows " +
+                        "you the exact words. Nothing is sent unless you say yes. Uses DuckDuckGo " +
+                        "(no account, no tracking). Off by default.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                var ghostOn by remember { mutableStateOf(settings.ghostMode) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Switch(
+                        checked = ghostOn,
+                        onCheckedChange = { ghostOn = it; settings.ghostMode = it },
+                    )
+                    Text(
+                        if (ghostOn) "On — say \"search for …\" in chat" else "Off",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
+
         Text(
             "B.I.H. now works all by itself — your chat, reminders, notes and routines live on this phone. The helper below is optional.",
             style = MaterialTheme.typography.bodyMedium,

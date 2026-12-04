@@ -403,17 +403,19 @@ object LocalBrain {
 
     private fun weatherIntent(message: String): String? =
         if (WEATHER_RE.containsMatchIn(message)) {
-            "I can't check live weather yet — for now, your phone's weather app or widget will have it. " +
-                "An opt-in \"look it up online\" toggle is on the roadmap, off by default so nothing " +
-                "leaves your phone unless you say so. 💙"
+            "I can't check live weather on my own yet — your phone's weather app or widget " +
+                "will have it. Or turn on Ghost Mode in Settings and say \"search for weather " +
+                "in your area\" — it looks things up privately, and nothing is sent unless you " +
+                "say yes. 💙"
         } else {
             null
         }
 
     private fun newsIntent(message: String): String? =
         if (NEWS_RE.containsMatchIn(message)) {
-            "I don't fetch the news on my own — your favorite news app is the best place for that. " +
-                "An opt-in online lookup is planned later; it will always be off unless you turn it on."
+            "I don't fetch the news on my own — your favorite news app is the best place for " +
+                "that. Or with Ghost Mode (Settings → Private web search) you can say \"search " +
+                "for today's headlines\" and I'll look privately."
         } else {
             null
         }
