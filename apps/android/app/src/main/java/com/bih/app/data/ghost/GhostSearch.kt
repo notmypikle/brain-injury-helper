@@ -25,7 +25,10 @@ object GhostSearch {
     data class Result(val text: String, val sourceUrl: String?)
 
     private const val ENDPOINT = "https://api.duckduckgo.com/"
-    private const val MAX_ANSWER_CHARS = 600
+    // User feedback 2026-12-04 ("is bih set up for short answers only?"):
+    // search answers get more room — the short-sentences rule is for
+    // B.I.H.'s OWN voice, not for the information it brings back.
+    private const val MAX_ANSWER_CHARS = 1000
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)

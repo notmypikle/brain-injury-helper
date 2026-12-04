@@ -27,12 +27,26 @@ private val BihGreen = lightColorScheme(
     onTertiary = Color.White,
 )
 
-// Low cognitive load: big, calm text everywhere by default.
-private val BihTypography = Typography(
-    bodyLarge = Typography().bodyLarge.copy(fontSize = 20.sp, lineHeight = 28.sp),
-    bodyMedium = Typography().bodyMedium.copy(fontSize = 18.sp, lineHeight = 26.sp),
-    titleLarge = Typography().titleLarge.copy(fontSize = 24.sp),
-)
+// Low cognitive load: calm text everywhere. Size is the USER'S choice
+// (Settings → Text size, 2026-12-04 — the shipped default was too big
+// for some, and needs vary person to person).
+private fun typographyFor(textSize: String): Typography = when (textSize) {
+    "compact" -> Typography(
+        bodyLarge = Typography().bodyLarge.copy(fontSize = 16.sp, lineHeight = 23.sp),
+        bodyMedium = Typography().bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        titleLarge = Typography().titleLarge.copy(fontSize = 20.sp),
+    )
+    "large" -> Typography(
+        bodyLarge = Typography().bodyLarge.copy(fontSize = 20.sp, lineHeight = 28.sp),
+        bodyMedium = Typography().bodyMedium.copy(fontSize = 18.sp, lineHeight = 26.sp),
+        titleLarge = Typography().titleLarge.copy(fontSize = 24.sp),
+    )
+    else -> Typography(
+        bodyLarge = Typography().bodyLarge.copy(fontSize = 18.sp, lineHeight = 25.sp),
+        bodyMedium = Typography().bodyMedium.copy(fontSize = 16.sp, lineHeight = 23.sp),
+        titleLarge = Typography().titleLarge.copy(fontSize = 22.sp),
+    )
+}
 
 // Modern, friendly corners (2026-11-30 visual polish). `medium` is what
 // Cards use app-wide — one change softens every screen at once.
@@ -44,10 +58,10 @@ private val BihShapes = Shapes(
 )
 
 @Composable
-fun BihTheme(content: @Composable () -> Unit) {
+fun BihTheme(textSize: String = "standard", content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = BihGreen,
-        typography = BihTypography,
+        typography = typographyFor(textSize),
         shapes = BihShapes,
         content = content,
     )

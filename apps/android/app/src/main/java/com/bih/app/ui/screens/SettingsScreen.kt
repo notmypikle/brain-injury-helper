@@ -25,7 +25,12 @@ import kotlinx.coroutines.launch
 //  1. a one-tap move-in that copies existing helper data into the app,
 //  2. the optional helper connection + its safety check.
 @Composable
-fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
+fun SettingsScreen(
+    settings: SettingsStore,
+    api: ApiClient,
+    repo: Repository,
+    onTextSizeChange: (String) -> Unit = {},
+) {
     var url by remember { mutableStateOf(settings.apiUrl) }
     var key by remember { mutableStateOf(settings.apiKey) }
     var saved by remember { mutableStateOf(false) }
@@ -220,6 +225,35 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Text size", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Make B.I.H.'s words bigger or smaller — whatever reads easiest for you.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                var size by remember { mutableStateOf(settings.textSize) }
+                listOf(
+                    "compact" to "Smaller",
+                    "standard" to "Standard",
+                    "large" to "Bigger",
+                ).forEach { (value, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = size == value,
+                            onClick = {
+                                size = value
+                                settings.textSize = value
+                                onTextSizeChange(value)
+                            },
+                        )
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }

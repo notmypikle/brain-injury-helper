@@ -80,7 +80,10 @@ class MainActivity : FragmentActivity() {
         // now an optional add-on (bigger-brain Q&A, paperwork templates).
         val repo = Repository(this)
         setContent {
-            BihTheme {
+            // Text size is a live choice (Settings → Text size): changing
+            // it re-themes the app immediately.
+            var textSize by remember { mutableStateOf(settings.textSize) }
+            BihTheme(textSize = textSize) {
                 // App lock (user request 2026-12-04, v0.5.0): fingerprint or
                 // the phone's passcode before anything private shows.
                 var unlocked by remember { mutableStateOf(!settings.appLock) }
@@ -96,7 +99,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 if (unlocked) {
-                    AppNav(repo, api, settings)
+                    AppNav(repo, api, settings, onTextSizeChange = { textSize = it })
                 } else {
                     LockGate(onUnlocked = { unlocked = true })
                 }
@@ -161,7 +164,12 @@ private fun showLockPrompt(activity: FragmentActivity, onUnlocked: () -> Unit) {
 }
 
 @Composable
-fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
+fun AppNav(
+    repo: Repository,
+    api: ApiClient,
+    settings: SettingsStore,
+    onTextSizeChange: (String) -> Unit = {},
+) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -192,7 +200,9 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
             composable("notes") { NotesScreen(repo) }
             composable("routines") { RoutinesScreen(repo, api) }
             composable("forms") { FormsScreen(api, onOpenSignature = { nav.navigate("signature") }) }
-            composable("settings") { SettingsScreen(settings, api, repo) }
+            composable("settings") {
+                SettingsScreen(settings, api, repo, onTextSizeChange = onTextSizeChange)
+            }
             composable("signature") {
                 SignatureScreen(SignatureStore(nav.context), onBack = { nav.popBackStack() })
             }

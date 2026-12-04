@@ -5,6 +5,17 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-04
 
+## 🎚️ v0.5.3 — text-size choice + fuller search answers (2026-12-04)
+USER FEEDBACK: "the chat font is too big" + "is bih set up for short
+answers only?" The theme shipped large-by-default (low cognitive load)
+and search answers were capped at 600 chars — both good intentions, but
+needs vary. Now: Settings → "Text size" (Smaller / Standard / Bigger,
+applies instantly app-wide), and search answers get up to 1000 chars —
+the short-sentences rule is for B.I.H.'s own voice, not the information
+it brings back. Crash-note: the user's repeat-question crash was on
+0.5.1 (pre-guard) — 0.5.2's needsNewerRuntime guard covers it; verify
+on-device. versionCode 12 / 0.5.3.
+
 ## 🚑 v0.5.2 — hotfix: downloaded brain crashed chat (2026-12-04)
 USER REPORT: "Bih crashes when I ask questions" — free-form questions
 only, starting right after the LFM3 download finished. Root cause: the
