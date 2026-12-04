@@ -5,10 +5,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,7 +59,10 @@ private val tabs = listOf(
     Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
-class MainActivity : AppCompatActivity() {
+// FragmentActivity (not AppCompatActivity): BiometricPrompt needs a
+// FragmentActivity, and Theme.BIH is not an AppCompat theme —
+// AppCompatActivity crashed on launch (v0.5.0 → hotfix 0.5.1).
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ReminderScheduler.ensureChannel(this)
@@ -107,8 +110,8 @@ class MainActivity : AppCompatActivity() {
  *  no bypass button; the only way in is the phone's own lock. */
 @Composable
 private fun LockGate(onUnlocked: () -> Unit) {
-    val activity = LocalLifecycleOwner.current as? AppCompatActivity
-        ?: androidx.compose.ui.platform.LocalContext.current as? AppCompatActivity
+    val activity = LocalLifecycleOwner.current as? FragmentActivity
+        ?: androidx.compose.ui.platform.LocalContext.current as? FragmentActivity
     var promptShown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!promptShown && activity != null) {
@@ -134,7 +137,7 @@ private fun LockGate(onUnlocked: () -> Unit) {
     }
 }
 
-private fun showLockPrompt(activity: AppCompatActivity, onUnlocked: () -> Unit) {
+private fun showLockPrompt(activity: FragmentActivity, onUnlocked: () -> Unit) {
     val prompt = BiometricPrompt(
         activity,
         ContextCompat.getMainExecutor(activity),
