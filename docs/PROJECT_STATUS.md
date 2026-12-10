@@ -5,6 +5,14 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-10
 
+## 🔧 CI follow-up — Robolectric jars (2026-12-10)
+The first `main` build after v0.5.3 failed in the launch tests, not in the
+app. Robolectric downloads its Android stubs itself, and Maven Central
+rejected that download on GitHub Actions, so no debug APK was uploaded.
+The release App Bundle job already skipped cleanly (upload key not set).
+Gradle now downloads those stubs and the tests read them from a local
+folder. versionCode stays 12 / 0.5.3.
+
 ## 📦 v0.5.3 — bigger brain actually loads, Play-ready shell (2026-12-10)
 The on-device model path and the Play closed-test gaps, in one release.
 versionCode 12 / 0.5.3.
