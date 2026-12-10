@@ -118,37 +118,50 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                    else -> {
-                        LocalLlm.MODELS.forEach { m ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = chosenModel == m, onClick = { chosenModel = m })
-                                Text("${m.label} — ~${m.approxSizeMb} MB", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                        Button(
-                            onClick = {
-                                cancelDownload = false
-                                scope.launch {
-                                    val result = LocalLlm.download(
-                                        context, chosenModel,
-                                        onProgress = { downloadProgress = it },
-                                        isCancelled = { cancelDownload },
-                                    )
-                                    downloadProgress = null
-                                    modelStatus = LocalLlm.status
-                                    modelDetail = LocalLlm.statusDetail
-                                }
-                            },
-                            modifier = Modifier.padding(top = 8.dp),
-                        ) { Text("Download my brain") }
+                    modelStatus == LocalLlm.Status.FAILED -> {
                         Text(
-                            "Downloads once over Wi-Fi (~${chosenModel.approxSizeMb} MB) from the open-model community (Hugging Face). Pause/resume anytime.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp),
+                            modelDetail.ifBlank {
+                                "The bigger brain couldn't start. Chat will use the simple brain."
+                            },
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                 }
-                if (modelDetail.isNotBlank()) {
+                val offerDownload = downloadProgress == null &&
+                    modelStatus != LocalLlm.Status.READY &&
+                    modelStatus != LocalLlm.Status.LOADED &&
+                    (modelStatus != LocalLlm.Status.FAILED || LocalLlm.downloadedModel(context) == null)
+                if (offerDownload) {
+                    LocalLlm.MODELS.forEach { m ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = chosenModel == m, onClick = { chosenModel = m })
+                            Text("${m.label} — ~${m.approxSizeMb} MB", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            cancelDownload = false
+                            scope.launch {
+                                LocalLlm.download(
+                                    context, chosenModel,
+                                    onProgress = { downloadProgress = it },
+                                    isCancelled = { cancelDownload },
+                                )
+                                downloadProgress = null
+                                modelStatus = LocalLlm.status
+                                modelDetail = LocalLlm.statusDetail
+                            }
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text("Download my brain") }
+                    Text(
+                        "Downloads once over Wi-Fi (~${chosenModel.approxSizeMb} MB) from the open-model community (Hugging Face). Pause/resume anytime.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (modelDetail.isNotBlank() && modelStatus != LocalLlm.Status.FAILED) {
                     Text(modelDetail, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                 }
             }
@@ -271,7 +284,7 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
             modifier = Modifier.padding(top = 24.dp),
         )
         Text(
-            "Adds a bigger on-device Q&A model and paperwork templates. Leave this off unless you set it up (see docs/PHONE_SETUP.md).",
+            "Only for people who already run the old helper on this phone. Chat, forms, reminders, and autofill work without it.",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 4.dp),
         )

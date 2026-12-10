@@ -11,7 +11,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import com.bih.app.data.SettingsStore
+import com.bih.app.data.OnDeviceProfile
 import java.util.Locale
 
 // ---------------------------------------------------------------------------
@@ -110,7 +110,7 @@ class BihAccessibilityService : AccessibilityService() {
         }
         val screenText = collectScreenText(root)
         val contentText = collectContentText(root)
-        val profile = SettingsStore(this).profileCache
+        val profile = OnDeviceProfile.load(this)
         val matches = mutableListOf<Pair<String, String>>() // label -> value
         if (profile.isNotEmpty()) {
             collectMatches(root, profile, matches)
@@ -199,7 +199,7 @@ class BihAccessibilityService : AccessibilityService() {
     // the confirmation screen is showing. The screen is re-scanned to find
     // the live nodes, but every fill must match a confirmed label+value.
     private fun performFill(includeSubmit: Boolean, confirmed: List<Pair<String, String>>) {
-        val profile = SettingsStore(this).profileCache
+        val profile = OnDeviceProfile.load(this)
         val root = rootInActiveWindow ?: return
         val matched = mutableListOf<Pair<AccessibilityNodeInfo, String>>()
         collectConfirmedNodes(root, profile, confirmed.toSet(), matched)

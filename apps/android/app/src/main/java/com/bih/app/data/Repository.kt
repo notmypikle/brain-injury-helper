@@ -5,6 +5,7 @@ import com.bih.app.data.ghost.GhostQuery
 import com.bih.app.data.ghost.GhostSearch
 import com.bih.app.data.local.LocalBrain
 import com.bih.app.data.local.LocalDb
+import com.bih.app.data.local.LocalPaperwork
 import com.bih.app.data.llm.LocalLlm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,6 +42,42 @@ class Repository(private val appContext: Context) {
     ): String? = io {
         LocalLlm.chat(appContext, message, history)
     }
+
+    /** True when a model file is already on the phone. Chat uses it to say
+     *  the first answer may take a while, and to stay off the network. */
+    fun hasOnDeviceModel(): Boolean = LocalLlm.hasOnDeviceModel(appContext)
+
+    // --- Paperwork (on-device; no helper required) ---
+
+    suspend fun loadProfile(): Map<String, String> = io { OnDeviceProfile.load(appContext) }
+
+    suspend fun saveProfile(fields: Map<String, String>): Map<String, String> = io {
+        fields.forEach { (key, value) ->
+            if (value.isBlank()) db.deleteProfileField(key) else db.setProfileField(key, value)
+        }
+        val profile = db.getProfile()
+        // Keep the encrypted cache in step so anything still reading it
+        // (and a later helper import) sees the same details.
+        SettingsStore(appContext).profileCache = profile
+        profile
+    }
+
+    fun paperworkTemplates(): List<PaperworkTemplate> = LocalPaperwork.templates()
+
+    fun paperworkChecklists(): List<PaperworkChecklist> = LocalPaperwork.checklists()
+
+    suspend fun fillPaperwork(templateId: String, values: Map<String, String>): PaperworkDocument = io {
+        val profile = db.getProfile().ifEmpty { OnDeviceProfile.load(appContext) }
+        val rendered = LocalPaperwork.render(templateId, profile, values)
+            ?: throw RepoException("That form isn't available on this phone.")
+        val (content, missing) = rendered
+        val title = LocalPaperwork.title(templateId) ?: "Document"
+        db.addDocument(templateId, title, content, missing)
+    }
+
+    suspend fun listDocuments(): List<PaperworkDocument> = io { db.listDocuments() }
+
+    suspend fun deleteDocument(id: Int): Boolean = io { db.deleteDocument(id) }
 
     // --- Ghost Mode (private web search) -------------
 

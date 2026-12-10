@@ -7,20 +7,54 @@ plugins {
 
 android {
     namespace = "com.bih.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.bih.app"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 11
-        versionName = "0.5.2"
+        // API 36 is required for new Google Play apps.
+        targetSdk = 36
+        versionCode = 12
+        versionName = "0.5.3"
+    }
+
+    val uploadStore = System.getenv("BIH_UPLOAD_STORE_FILE")
+    val debugStore = System.getenv("BIH_DEBUG_STORE_FILE")
+    signingConfigs {
+        if (!uploadStore.isNullOrBlank()) {
+            create("upload") {
+                storeFile = file(uploadStore)
+                storePassword = System.getenv("BIH_UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("BIH_UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("BIH_UPLOAD_KEY_PASSWORD")
+            }
+        }
+        if (!debugStore.isNullOrBlank()) {
+            getByName("debug") {
+                storeFile = file(debugStore)
+                storePassword = System.getenv("BIH_DEBUG_STORE_PASSWORD")
+                keyAlias = System.getenv("BIH_DEBUG_KEY_ALIAS") ?: "bih"
+                keyPassword = System.getenv("BIH_DEBUG_KEY_PASSWORD")
+                    ?: System.getenv("BIH_DEBUG_STORE_PASSWORD")
+            }
+        }
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.isReturnDefaultValues = true
     }
 
     buildTypes {
         release {
+            if (!uploadStore.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("upload")
+            }
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 
@@ -28,8 +62,26 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+    doFirst {
+        if (System.getenv("BIH_UPLOAD_STORE_FILE").isNullOrBlank()) {
+            throw GradleException(
+                "A Play release needs the upload key. Set BIH_UPLOAD_STORE_FILE, " +
+                    "BIH_UPLOAD_STORE_PASSWORD, BIH_UPLOAD_KEY_ALIAS, and " +
+                    "BIH_UPLOAD_KEY_PASSWORD. See docs/PLAY_RELEASE.md. " +
+                    "Never commit the keystore.",
+            )
+        }
+    }
 }
 
 dependencies {
@@ -52,10 +104,17 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1")
-    // Phase A.5 (user decision 2026-12-01): the user-OWNED bigger brain —
-    // LiteRT-LM runs open .litertlm models (Gemma 3 family) fully on-device.
-    // 0.16.1 is the newest version whose Kotlin metadata (2.3) our Kotlin
-    // 2.0.20 compiler can read; 0.17+ needs Kotlin 2.3+.
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+    // Phase A.5 (user decision 2026-12-01): the user-OWNED bigger brain.
+    // 0.18.1 is the runtime the LFM3 1.7B bundle was exported and verified
+    // against. 0.16.1 aborted in native code when that file was loaded
+    // (v0.5.0 crash, risk P19).
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation(composeBom)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

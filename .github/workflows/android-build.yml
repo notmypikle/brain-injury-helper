@@ -1,9 +1,9 @@
 name: Android build
 
-# Builds the app in the cloud and produces an installable APK, so no
-# computer/Android Studio is needed. Also catches build errors on every
-# change (risk I6). Download the APK: Actions tab → latest run →
-# "bih-debug-apk" under Artifacts.
+# Builds the app in the cloud. The debug APK is always produced (and the
+# launch smoke tests run). A signed Play App Bundle is produced only when
+# the upload-key secrets exist — see docs/PLAY_RELEASE.md. No keystore is
+# stored in the repo.
 
 on:
   push:
@@ -24,8 +24,32 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare stable debug keystore
+        env:
+          BIH_DEBUG_KEYSTORE: ${{ secrets.BIH_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$BIH_DEBUG_KEYSTORE" ]; then
+            echo "BIH_DEBUG_KEYSTORE is not set. Debug APKs use a fresh debug key, so they will not update over each other (risk I8). See docs/PLAY_RELEASE.md."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP"
+          printf '%s' "$BIH_DEBUG_KEYSTORE" | base64 -d > "$RUNNER_TEMP/bih-debug.keystore"
+          echo "BIH_DEBUG_STORE_FILE=$RUNNER_TEMP/bih-debug.keystore" >> "$GITHUB_ENV"
+
+      - name: Unit tests and launch smoke
+        working-directory: apps/android
+        env:
+          BIH_DEBUG_STORE_PASSWORD: ${{ secrets.BIH_DEBUG_STORE_PASSWORD }}
+          BIH_DEBUG_KEY_ALIAS: ${{ secrets.BIH_DEBUG_KEY_ALIAS }}
+          BIH_DEBUG_KEY_PASSWORD: ${{ secrets.BIH_DEBUG_KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest --stacktrace
+
       - name: Build debug APK
         working-directory: apps/android
+        env:
+          BIH_DEBUG_STORE_PASSWORD: ${{ secrets.BIH_DEBUG_STORE_PASSWORD }}
+          BIH_DEBUG_KEY_ALIAS: ${{ secrets.BIH_DEBUG_KEY_ALIAS }}
+          BIH_DEBUG_KEY_PASSWORD: ${{ secrets.BIH_DEBUG_KEY_PASSWORD }}
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
@@ -33,3 +57,43 @@ jobs:
         with:
           name: bih-debug-apk
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+
+  release-aab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build signed release App Bundle
+        id: aab
+        working-directory: apps/android
+        env:
+          BIH_UPLOAD_KEYSTORE: ${{ secrets.BIH_UPLOAD_KEYSTORE }}
+          BIH_UPLOAD_STORE_PASSWORD: ${{ secrets.BIH_UPLOAD_STORE_PASSWORD }}
+          BIH_UPLOAD_KEY_ALIAS: ${{ secrets.BIH_UPLOAD_KEY_ALIAS }}
+          BIH_UPLOAD_KEY_PASSWORD: ${{ secrets.BIH_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$BIH_UPLOAD_KEYSTORE" ]; then
+            echo "BIH_UPLOAD_KEYSTORE is not set. Skipping the signed App Bundle."
+            echo "The owner creates this secret once. Steps: docs/PLAY_RELEASE.md"
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP"
+          printf '%s' "$BIH_UPLOAD_KEYSTORE" | base64 -d > "$RUNNER_TEMP/bih-upload.keystore"
+          export BIH_UPLOAD_STORE_FILE="$RUNNER_TEMP/bih-upload.keystore"
+          ./gradlew bundleRelease --stacktrace
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload AAB
+        if: steps.aab.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bih-release-aab
+          path: apps/android/app/build/outputs/bundle/release/*.aab

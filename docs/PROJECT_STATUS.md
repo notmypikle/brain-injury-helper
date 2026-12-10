@@ -3,7 +3,62 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-04
+Last updated: 2026-12-10
+
+## 📦 v0.5.3 — bigger brain actually loads, Play-ready shell (2026-12-10)
+The on-device model path and the Play closed-test gaps, in one release.
+versionCode 12 / 0.5.3.
+
+**Root cause of the model failure (investigated, not taken from the
+report).** The LFM3 1.7B file the app downloads was exported and verified
+against LiteRT-LM **0.18.1** (the model card on Hugging Face; the status
+note that said 0.19.x was a step ahead of the file). The app shipped
+0.16.1. Loading that graph aborted inside native code, which Java cannot
+catch, so chat died (v0.5.0, risk P19). v0.5.2 stopped the crash by
+refusing to load the file at all (`needsNewerRuntime`), so after a
+successful download the model still never answered. A second hazard in
+the old loader: it tried the NPU first, and NPU is untested for this
+model. The download itself was fine.
+
+**Fix.** Runtime is `litertlm-android:0.18.1` (Kotlin 2.3.21, which can
+read the library's metadata). Chat loads on the CPU backend only (the
+backend the model card verified). The persona is a system instruction,
+not a fake user turn. Before any native call the app checks the file
+magic, the format major version, a 64-bit CPU, and free memory. A damaged
+file is removed. A wrong-format file is kept and not opened. Low memory,
+an unsupported phone, or a loader exception becomes a plain sentence and
+the simple brain answers. When a model file is on the phone, that
+question is not sent to the helper. The arm64 native library in 0.18.1
+is 16 KB-aligned (`Align 0x4000`), which Play requires.
+
+**Play shell, same release.**
+- `targetSdk` / `compileSdk` 36. Edge-to-edge is on; screens pad for the
+  system bars. No foreground service. Exact alarms stay
+  `SCHEDULE_EXACT_ALARM` (user grants them from Today). `USE_EXACT_ALARM`
+  is intentionally not requested — Play only allows it for alarm clocks
+  and calendars.
+- `allowBackup=false`, plus backup and device-transfer rules that exclude
+  the whole app data set.
+- Paperwork, My details, finished documents, and the reader’s “save to
+  notes” now use the on-device database. Autofill and screen-fill read
+  that profile, so a Play install with no Termux helper can fill forms.
+  Letters still say they are not legal advice.
+- Signed App Bundle: `bundleRelease` reads `BIH_UPLOAD_*` from the
+  environment. CI builds it only when the secret is set. Debug builds
+  use `BIH_DEBUG_*` when those secrets exist, so sideload updates can
+  install over each other (I8). No key is in the repo. Steps for the
+  owner: `docs/PLAY_RELEASE.md`.
+
+**Verified here:** `testDebugUnitTest` (file/memory/device gates, legal
+letter text, launch of MainActivity, a stretching question in chat, a
+damaged model file that must not reach native code) and `assembleDebug`.
+The 850 MB model was not executed — there is no phone in this environment.
+
+**Owner must still do, on a real phone and in Play Console:** see
+`docs/PLAY_RELEASE.md`. Short version: create the upload key and the
+stable debug key, enroll in Play App Signing, upload the AAB, then
+download LFM3 and ask a free-form question (including in airplane mode),
+and open Paperwork with the helper turned off.
 
 ## 🚑 v0.5.2 — hotfix: downloaded brain crashed chat (2026-12-04)
 USER REPORT: "Bih crashes when I ask questions" — free-form questions
