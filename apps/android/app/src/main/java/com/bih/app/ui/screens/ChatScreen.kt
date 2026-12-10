@@ -21,11 +21,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +40,7 @@ import com.bih.app.data.ChatMessage
 import com.bih.app.data.KeystoreCipher
 import com.bih.app.data.Repository
 import com.bih.app.notifications.ReminderScheduler
+import com.bih.app.ui.CalmPill
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -316,18 +317,16 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
         // Core accessibility need (2026-11-10): one tap out of overload,
         // always visible at the top of the chat.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
+            CalmPill(
                 onClick = onOpenCalm,
                 modifier = Modifier.weight(1f).padding(bottom = 8.dp),
-            ) {
-                Text("😮‍💨 Too much? Tap here")
-            }
+            )
             // User request (2026-11-11): a way to delete chat messages.
             IconButton(
                 onClick = { showClearConfirm = true },
                 modifier = Modifier.padding(bottom = 8.dp),
             ) {
-                Icon(Icons.Filled.Delete, contentDescription = "Clear chat")
+                Icon(Icons.Outlined.Delete, contentDescription = "Clear chat")
             }
         }
         if (selectMode) {
@@ -465,7 +464,7 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                         ) == PackageManager.PERMISSION_GRANTED
                         if (granted) launchMic() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }) {
-                        Icon(Icons.Filled.Mic, contentDescription = "Talk")
+                        Icon(Icons.Outlined.Mic, contentDescription = "Talk")
                     }
                     OutlinedTextField(
                         value = input,
@@ -483,13 +482,13 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                         enabled = !busy,
                         modifier = Modifier.padding(end = 6.dp),
                     ) {
-                        Icon(Icons.Filled.Send, contentDescription = "Send")
+                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send")
                     }
                 }
             }
             IconButton(onClick = { speakReplies = !speakReplies }) {
                 Icon(
-                    if (speakReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                    if (speakReplies) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
                     contentDescription = if (speakReplies) "Mute spoken replies" else "Unmute spoken replies",
                 )
             }

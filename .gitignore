@@ -155,6 +155,7 @@ bih.db
 # Signing keys. Never commit an upload or debug keystore (docs/PLAY_RELEASE.md).
 *.keystore
 *.jks
+!apps/android/app/debug.keystore
 
 # Android build output
 apps/android/.gradle/

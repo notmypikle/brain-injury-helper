@@ -5,6 +5,17 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-10
 
+## 🌙 v0.5.4 — Evening Calm (2026-12-10)
+Visual refresh only. Evening Calm is the default: warm charcoal
+(#161C24), off-white text, 20dp cards, hairline borders, thin icons.
+The awareness green stays. On this dark background the original
+#1B5E20 is too dark to see, so the accent is #327E36 — the old
+secondary #2E7D32 lifted just enough to clear WCAG AA (white text
+5.0:1, green on the cards 3.0:1). The light theme is still in the
+code, restyled warm off-white with the original #1B5E20. versionCode
+13 / 0.5.4. Debug APKs now share apps/android/app/debug.keystore so
+sideload updates install over each other unless BIH_DEBUG_* overrides it.
+
 ## 🔧 CI follow-up — Robolectric jars (2026-12-10)
 The first `main` build after v0.5.3 failed in the launch tests, not in the
 app. Robolectric downloads its Android stubs itself, and Maven Central

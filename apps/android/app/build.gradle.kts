@@ -14,8 +14,8 @@ android {
         minSdk = 26
         // API 36 is required for new Google Play apps.
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.5.3"
+        versionCode = 13
+        versionName = "0.5.4"
     }
 
     val uploadStore = System.getenv("BIH_UPLOAD_STORE_FILE")
@@ -29,13 +29,20 @@ android {
                 keyPassword = System.getenv("BIH_UPLOAD_KEY_PASSWORD")
             }
         }
-        if (!debugStore.isNullOrBlank()) {
-            getByName("debug") {
+        getByName("debug") {
+            if (!debugStore.isNullOrBlank()) {
                 storeFile = file(debugStore)
                 storePassword = System.getenv("BIH_DEBUG_STORE_PASSWORD")
-                keyAlias = System.getenv("BIH_DEBUG_KEY_ALIAS") ?: "bih"
+                keyAlias = System.getenv("BIH_DEBUG_KEY_ALIAS") ?: "androiddebugkey"
                 keyPassword = System.getenv("BIH_DEBUG_KEY_PASSWORD")
                     ?: System.getenv("BIH_DEBUG_STORE_PASSWORD")
+            } else {
+                // Same debug key on every machine, including CI, so sideload
+                // updates install over each other. Not used for Play.
+                storeFile = file("debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
             }
         }
     }
@@ -104,6 +111,12 @@ val stageRobolectricJars = tasks.register<Copy>("stageRobolectricJars") {
 tasks.withType<Test>().configureEach {
     dependsOn(stageRobolectricJars)
     systemProperty("maven.repo.local", robolectricMavenRepo.get().asFile.absolutePath)
+    // Screenshot drawing needs native graphics and is not part of CI.
+    if (System.getenv("BIH_SCREENSHOTS").isNullOrBlank()) {
+        filter {
+            excludeTestsMatching("com.bih.app.ThemeScreenshots")
+        }
+    }
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         showCauses = true

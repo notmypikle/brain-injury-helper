@@ -4,8 +4,10 @@ The repo can build a signed Android App Bundle. It does **not** contain a
 keystore, and an agent must not create one. You create two keys, store them
 as GitHub Actions secrets, and enroll the app in Play App Signing.
 
-Never commit a `.keystore` or `.jks` file. Never paste a keystore or a
-password into a chat, a pull request, or the source tree.
+Never commit the **upload** key. Never paste a password into a chat or a
+pull request. The one exception is `apps/android/app/debug.keystore`, a
+debug-only key with the well-known `android` / `androiddebugkey`
+passwords. It is not a secret and it is never used for a Play upload.
 
 ## 1. Upload key (Play)
 
@@ -68,10 +70,14 @@ Play will also ask you to declare:
 
 ## 3. Stable debug / sideload key (risk I8)
 
-Each CI debug build used to be signed with a new debug key, so Android
-refused the update ("App not installed") and the old version stayed on the
-phone. The Gradle debug build now uses a keystore when these secrets
-exist. Until you create them, sideload updates still need an uninstall.
+Debug builds, including CI, sign with the committed
+`apps/android/app/debug.keystore` (password `android`, alias
+`androiddebugkey`, key password `android`). That key is the same on every
+machine, so a later debug APK installs over the previous one. It is
+debug-only. Do not upload an APK signed with it to Play.
+
+The secrets below are optional. When they are set, they override the
+committed debug keystore.
 
 ```bash
 keytool -genkeypair -v \
@@ -88,12 +94,11 @@ base64 -w0 bih-debug.keystore
 | `BIH_DEBUG_KEY_ALIAS` | `bih` |
 | `BIH_DEBUG_KEY_PASSWORD` | the key password |
 
-This key is only for sideload APKs. Do not upload a debug-signed APK to
-Play, and do not reuse the upload key here.
+Do not reuse the upload key as the debug key.
 
-After the secrets exist, install one debug APK signed with them, then the
-next CI debug APK updates over it. The first switch from an older CI key
-still needs one uninstall (that wipes app data).
+The copy already on a phone that was signed with an older throwaway CI
+debug key still needs one uninstall before 0.5.4. After that, debug APKs
+signed with `debug.keystore` install over each other.
 
 ## 4. What still has to be tried on a phone
 
