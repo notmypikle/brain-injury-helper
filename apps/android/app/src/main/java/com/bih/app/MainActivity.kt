@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
@@ -15,12 +16,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,12 +53,12 @@ import com.bih.app.ui.theme.BihTheme
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab("chat", "Chat", Icons.Filled.Email),
-    Tab("today", "Today", Icons.Filled.CheckCircle),
-    Tab("notes", "Notes", Icons.Filled.Edit),
-    Tab("routines", "Routines", Icons.Filled.List),
-    Tab("forms", "Forms", Icons.Filled.Description),
-    Tab("settings", "Settings", Icons.Filled.Settings),
+    Tab("chat", "Chat", Icons.Outlined.Email),
+    Tab("today", "Today", Icons.Outlined.CheckCircle),
+    Tab("notes", "Notes", Icons.Outlined.Edit),
+    Tab("routines", "Routines", Icons.AutoMirrored.Outlined.List),
+    Tab("forms", "Forms", Icons.Outlined.Description),
+    Tab("settings", "Settings", Icons.Outlined.Settings),
 )
 
 // FragmentActivity (not AppCompatActivity): BiometricPrompt needs a
@@ -68,7 +69,11 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // Target SDK 36 draws edge-to-edge. Scaffold keeps chat and the
         // tabs clear of the status and navigation bars.
-        enableEdgeToEdge()
+        val bar = android.graphics.Color.parseColor("#161C24")
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(bar),
+            navigationBarStyle = SystemBarStyle.dark(bar),
+        )
         ReminderScheduler.ensureChannel(this)
         // Android 13+ asks before an app may show notifications.
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -172,7 +177,7 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = currentRoute == tab.route,
@@ -185,6 +190,13 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                     )
                 }
             }
@@ -192,7 +204,33 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
     ) { padding ->
         NavHost(nav, startDestination = "chat", modifier = Modifier.padding(padding)) {
             composable("chat") { ChatScreen(repo, api, onOpenCalm = { nav.navigate("calm") }) }
-            composable("today") { TodayScreen(repo, onOpenCalm = { nav.navigate("calm") }) }
+            composable("today") {
+                TodayScreen(
+                    repo,
+                    onOpenCalm = { nav.navigate("calm") },
+                    onOpenChat = {
+                        nav.navigate("chat") {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenRoutines = {
+                        nav.navigate("routines") {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenForms = {
+                        nav.navigate("forms") {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
             composable("notes") { NotesScreen(repo) }
             composable("routines") { RoutinesScreen(repo, api) }
             composable("forms") { FormsScreen(repo, onOpenSignature = { nav.navigate("signature") }) }

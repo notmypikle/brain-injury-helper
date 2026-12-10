@@ -1,10 +1,15 @@
 package com.bih.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -15,16 +20,27 @@ import com.bih.app.data.Reminder
 import com.bih.app.data.Repository
 import com.bih.app.data.Routine
 import com.bih.app.notifications.ReminderScheduler
+import com.bih.app.ui.CalmPill
 import kotlinx.coroutines.launch
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 
 // "Today" answers one question: what do I need to do right now?
 // Shows unfinished reminders, then routine checklists.
 // v0.2.0: reads and writes the app's OWN storage (Repository) — no helper
 // needed, works on a fresh install with no setup at all.
 @Composable
-fun TodayScreen(repo: Repository, onOpenCalm: () -> Unit) {
+fun TodayScreen(
+    repo: Repository,
+    onOpenCalm: () -> Unit,
+    onOpenChat: () -> Unit = {},
+    onOpenRoutines: () -> Unit = {},
+    onOpenForms: () -> Unit = {},
+) {
     var reminders by remember { mutableStateOf<List<Reminder>>(emptyList()) }
     var routines by remember { mutableStateOf<List<Routine>>(emptyList()) }
+    var firstName by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -32,6 +48,8 @@ fun TodayScreen(repo: Repository, onOpenCalm: () -> Unit) {
     fun refresh() {
         scope.launch {
             try {
+                firstName = repo.loadProfile()["full_name"].orEmpty()
+                    .trim().substringBefore(' ')
                 reminders = repo.listReminders()
                 // Keep the phone's notifications in step RIGHT AWAY —
                 // bug fix 2026-11-30: this used to run only if the
@@ -51,17 +69,25 @@ fun TodayScreen(repo: Repository, onOpenCalm: () -> Unit) {
     var newText by remember { mutableStateOf("") }
     var newDue by remember { mutableStateOf("") }
 
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item { Text("Today", style = MaterialTheme.typography.titleLarge) }
+    val hour = LocalTime.now().hour
+    val hello = when {
+        hour < 12 -> "Good morning"
+        hour < 17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val greeting = if (firstName.isBlank()) hello else "$hello, $firstName"
+    val next = reminders.filter { !it.done }.minByOrNull { it.due_at }
+    val routine = routines.firstOrNull()
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         item {
-            OutlinedButton(
+            Text(greeting, style = MaterialTheme.typography.titleLarge)
+            CalmPill(
                 onClick = onOpenCalm,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            ) {
-                Text("😮‍💨 Too much? Tap here")
-            }
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
         }
-        error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+        error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) } }
 
         // User worry (2026-11-11): "not sure an alarm will actually go
         // off." Without the exact-alarm grant Android may DELAY
@@ -87,6 +113,79 @@ fun TodayScreen(repo: Repository, onOpenCalm: () -> Unit) {
                         ) { Text("Allow exact alarms") }
                     }
                 }
+            }
+        }
+
+        item {
+            HomeCard(onClick = onOpenChat) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Next reminder", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            next?.text ?: "Nothing due. Nice and calm.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (next != null) {
+                        Text(
+                            friendlyWhen(next.due_at),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            HomeCard(onClick = onOpenRoutines) {
+                Text(
+                    routine?.name ?: "Today's routine",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    if (routine == null) "No routine yet."
+                    else "${routine.steps.size} steps",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LinearProgressIndicator(
+                    progress = { 0f },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.outline,
+                )
+            }
+        }
+        item {
+            HomeCard(onClick = onOpenChat) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ask B.I.H.", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Talk or type. One step at a time.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FilledIconButton(
+                        onClick = onOpenChat,
+                        modifier = Modifier.size(56.dp),
+                        shape = CircleShape,
+                    ) {
+                        Icon(Icons.Outlined.Mic, contentDescription = "Ask B.I.H.")
+                    }
+                }
+            }
+        }
+        item {
+            HomeCard(onClick = onOpenForms) {
+                Text("Paperwork", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Forms and letters, on this phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -162,4 +261,26 @@ fun TodayScreen(repo: Repository, onOpenCalm: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun HomeCard(onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(16.dp), content = content)
+    }
+}
+
+private fun friendlyWhen(due: String): String = try {
+    OffsetDateTime.parse(due).format(DateTimeFormatter.ofPattern("h:mm a"))
+} catch (_: Exception) {
+    due
 }
