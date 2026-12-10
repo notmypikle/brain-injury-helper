@@ -43,6 +43,13 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            it.dependsOn("stageRobolectricJars")
+            it.systemProperty(
+                "maven.repo.local",
+                layout.buildDirectory.dir("robolectric-maven").get().asFile.absolutePath,
+            )
+        }
     }
 
     buildTypes {
@@ -72,17 +79,20 @@ kotlin {
 }
 
 // Robolectric downloads its Android jars itself, with Java's HTTP client.
-// Maven Central rejects that client from GitHub Actions (HTTP error), so the
-// launch tests failed on main and the debug APK was never uploaded. Gradle
-// can download the same jars. Tests then look only in this local repo.
-val robolectricSdk = configurations.create("robolectricSdk") {
+// Maven Central rejects that client from GitHub Actions, so the launch
+// tests failed and no debug APK was uploaded. Gradle can download the same
+// jars. Two configurations are required: they are the same module at two
+// versions, and one configuration would keep only the newer jar.
+fun robolectricSdkConfig(name: String) = configurations.create(name) {
     isCanBeResolved = true
     isCanBeConsumed = false
     isTransitive = false
 }
+val robolectricSdk34 = robolectricSdkConfig("robolectricSdk34")
+val robolectricSdk35 = robolectricSdkConfig("robolectricSdk35")
 val robolectricMavenRepo = layout.buildDirectory.dir("robolectric-maven")
 val stageRobolectricJars = tasks.register<Copy>("stageRobolectricJars") {
-    from(robolectricSdk)
+    from(robolectricSdk34, robolectricSdk35)
     into(robolectricMavenRepo.map { it.dir("org/robolectric/android-all-instrumented") })
     include("android-all-instrumented-*.jar")
     eachFile {
@@ -94,6 +104,11 @@ val stageRobolectricJars = tasks.register<Copy>("stageRobolectricJars") {
 tasks.withType<Test>().configureEach {
     dependsOn(stageRobolectricJars)
     systemProperty("maven.repo.local", robolectricMavenRepo.get().asFile.absolutePath)
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
 }
 
 tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
@@ -138,10 +153,9 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    // Versions Robolectric 4.14.1 asks for when the smoke tests run at SDK 34.
-    // A second jar (API 35) is fetched too; keep both offline for CI.
-    add("robolectricSdk", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-    add("robolectricSdk", "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+    // Robolectric 4.14.1: API 34 is 14-10818077, API 35 is 15-12650502.
+    add("robolectricSdk34", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    add("robolectricSdk35", "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
