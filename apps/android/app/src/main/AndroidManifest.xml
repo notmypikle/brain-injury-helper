@@ -31,7 +31,9 @@
         android:theme="@style/Theme.BIH"
         android:networkSecurityConfig="@xml/network_security_config"
         android:largeHeap="true"
-        android:exported="true">
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <!-- LiteRT-LM GPU acceleration (Phase A.5 bigger brain) needs these
              explicitly requested; required=false keeps install working on
              devices that lack them (it falls back to NPU/CPU). -->

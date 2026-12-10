@@ -9,10 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.bih.app.data.ApiClient
 import com.bih.app.data.PaperworkChecklist
 import com.bih.app.data.PaperworkDocument
 import com.bih.app.data.PaperworkTemplate
+import com.bih.app.data.Repository
 import kotlinx.coroutines.launch
 
 // Standard "My details" keys — anything saved here auto-fills matching
@@ -35,7 +35,7 @@ private val DETAIL_FIELDS = listOf(
 // The paperwork wizard. Three views in one screen, switched by [mode]:
 // list of forms + saved documents, filling one form, viewing one document.
 @Composable
-fun FormsScreen(api: ApiClient, onOpenSignature: () -> Unit = {}) {
+fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
     var profile by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var templates by remember { mutableStateOf<List<PaperworkTemplate>>(emptyList()) }
     var documents by remember { mutableStateOf<List<PaperworkDocument>>(emptyList()) }
@@ -49,13 +49,13 @@ fun FormsScreen(api: ApiClient, onOpenSignature: () -> Unit = {}) {
     fun refresh() {
         scope.launch {
             try {
-                profile = api.getProfile()
-                templates = api.getTemplates()
-                documents = api.listDocuments()
-                checklists = api.getChecklists()
+                profile = repo.loadProfile()
+                templates = repo.paperworkTemplates()
+                documents = repo.listDocuments()
+                checklists = repo.paperworkChecklists()
                 error = null
-            } catch (e: ApiClient.ApiException) {
-                error = e.message
+            } catch (e: Exception) {
+                error = e.message ?: "Couldn't open your forms. They're stored on this phone."
             }
         }
     }
@@ -72,7 +72,7 @@ fun FormsScreen(api: ApiClient, onOpenSignature: () -> Unit = {}) {
                 refresh()
             },
             onCancel = { filling = null },
-            api = api,
+            repo = repo,
         )
         viewing != null -> DocumentView(doc = viewing!!, onClose = { viewing = null })
         viewingChecklist != null -> ChecklistView(
@@ -88,21 +88,17 @@ fun FormsScreen(api: ApiClient, onOpenSignature: () -> Unit = {}) {
             onView = { viewing = it },
             onDelete = { id ->
                 scope.launch {
-                    try { api.deleteDocument(id); refresh() }
-                    catch (e: ApiClient.ApiException) { error = e.message }
+                    try { repo.deleteDocument(id); refresh() }
+                    catch (e: Exception) { error = e.message }
                 }
             },
             onSaveProfile = { fields ->
                 scope.launch {
                     try {
-                        // Bug fix 2026-11-30: a field the user CLEARED must
-                        // be deleted server-side — blanks used to be dropped
-                        // here, so the old value silently came back.
-                        fields.filterValues { it.isBlank() }.keys.forEach {
-                            api.deleteProfileField(it)
-                        }
-                        profile = api.putProfile(fields.filterValues { it.isNotBlank() })
-                    } catch (e: ApiClient.ApiException) { error = e.message }
+                        // A cleared field must actually clear — blanks used
+                        // to be dropped, so the old value silently came back.
+                        profile = repo.saveProfile(fields)
+                    } catch (e: Exception) { error = e.message }
                 }
             },
             onOpenSignature = onOpenSignature,
@@ -239,7 +235,7 @@ private fun FillForm(
     profile: Map<String, String>,
     onDone: (PaperworkDocument) -> Unit,
     onCancel: () -> Unit,
-    api: ApiClient,
+    repo: Repository,
 ) {
     // Pre-fill auto fields from the profile so the user only answers what's new.
     val answers = remember {
@@ -279,9 +275,9 @@ private fun FillForm(
                         busy = true
                         scope.launch {
                             try {
-                                onDone(api.fillPaperwork(template.id, answers.toMap()))
-                            } catch (e: ApiClient.ApiException) {
-                                error = e.message
+                                onDone(repo.fillPaperwork(template.id, answers.toMap()))
+                            } catch (e: Exception) {
+                                error = e.message ?: "Couldn't save that document."
                                 busy = false
                             }
                         }

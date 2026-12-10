@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.bih.app.data.Note
+import com.bih.app.data.PaperworkDocument
 import com.bih.app.data.Reminder
 import com.bih.app.data.Routine
 import kotlinx.serialization.decodeFromString
@@ -38,6 +39,8 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VE
         // stretching, which checks routines) silently fell back. Version 2
         // re-runs the schema; all statements are CREATE TABLE IF NOT
         // EXISTS, so this is safe on healthy databases too.
+        // Version 3 adds documents so the paperwork wizard works with no
+        // helper (Play installs have no Termux API).
         createTables(db)
     }
 
@@ -200,9 +203,51 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VE
     fun deleteProfileField(key: String): Boolean =
         writableDatabase.delete("profile", "key = ?", arrayOf(key)) > 0
 
+    // --- Finished paperwork (on-device; no helper) ---------------------------
+
+    fun addDocument(
+        templateId: String,
+        title: String,
+        content: String,
+        missing: List<String>,
+    ): PaperworkDocument {
+        val created = LocalDateTime.now().toString()
+        val values = ContentValues().apply {
+            put("template_id", templateId)
+            put("title", title)
+            put("content", content)
+            put("missing_fields", json.encodeToString(missing))
+            put("created_at", created)
+        }
+        val id = writableDatabase.insert("documents", null, values)
+        return PaperworkDocument(id.toInt(), templateId, title, content, missing, created)
+    }
+
+    fun listDocuments(): List<PaperworkDocument> = readableDatabase.rawQuery(
+        "SELECT id, template_id, title, content, missing_fields, created_at FROM documents ORDER BY id DESC",
+        null,
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                val missing = runCatching {
+                    json.decodeFromString<List<String>>(c.getString(4))
+                }.getOrDefault(emptyList())
+                add(
+                    PaperworkDocument(
+                        c.getInt(0), c.getString(1), c.getString(2),
+                        c.getString(3), missing, c.getString(5),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun deleteDocument(id: Int): Boolean =
+        writableDatabase.delete("documents", "id = ?", arrayOf(id.toString())) > 0
+
     companion object {
         private const val DB_NAME = "bih-local.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
 
         // Kept as SEPARATE statements: SQLiteDatabase.execSQL executes one
         // statement at a time (risk P17 — bundling created only `notes`).
@@ -237,6 +282,16 @@ CREATE TABLE IF NOT EXISTS profile (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
+)
+""",
+            """
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    missing_fields TEXT NOT NULL,
+    created_at TEXT NOT NULL
 )
 """,
         )

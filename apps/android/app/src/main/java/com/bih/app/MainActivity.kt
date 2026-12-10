@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -65,6 +66,9 @@ private val tabs = listOf(
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Target SDK 36 draws edge-to-edge. Scaffold keeps chat and the
+        // tabs clear of the status and navigation bars.
+        enableEdgeToEdge()
         ReminderScheduler.ensureChannel(this)
         // Android 13+ asks before an app may show notifications.
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -191,7 +195,7 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
             composable("today") { TodayScreen(repo, onOpenCalm = { nav.navigate("calm") }) }
             composable("notes") { NotesScreen(repo) }
             composable("routines") { RoutinesScreen(repo, api) }
-            composable("forms") { FormsScreen(api, onOpenSignature = { nav.navigate("signature") }) }
+            composable("forms") { FormsScreen(repo, onOpenSignature = { nav.navigate("signature") }) }
             composable("settings") { SettingsScreen(settings, api, repo) }
             composable("signature") {
                 SignatureScreen(SignatureStore(nav.context), onBack = { nav.popBackStack() })

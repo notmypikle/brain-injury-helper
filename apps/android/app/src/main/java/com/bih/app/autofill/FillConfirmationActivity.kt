@@ -11,6 +11,7 @@ import android.view.autofill.AutofillManager
 import android.view.autofill.AutofillValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +27,7 @@ class FillConfirmationActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         val ids: List<AutofillId> = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableArrayListExtra(EXTRA_IDS, AutofillId::class.java)
@@ -43,7 +45,7 @@ class FillConfirmationActivity : ComponentActivity() {
 
         setContent {
             BihTheme {
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Fill this form?", style = MaterialTheme.typography.titleLarge)
                         Text(

@@ -72,10 +72,14 @@ private object ChatState {
     }
 
     fun save() {
-        while (messages.size > MAX_MESSAGES) messages.removeAt(0)
-        prefs?.edit()
-            ?.putString(KEY, KeystoreCipher.encrypt(Json.encodeToString(messages.toList())))
-            ?.apply()
+        // Chat history is a convenience. A Keystore failure must not take
+        // the conversation down with it (the screen used to throw here).
+        runCatching {
+            while (messages.size > MAX_MESSAGES) messages.removeAt(0)
+            prefs?.edit()
+                ?.putString(KEY, KeystoreCipher.encrypt(Json.encodeToString(messages.toList())))
+                ?.apply()
+        }
     }
 }
 
@@ -268,14 +272,20 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
             } else {
                 // Free-form question — the user-OWNED on-device model
                 // answers first (Phase A.5: the open model they downloaded,
-                // private and offline). If no model is ready, try the
-                // optional helper; if neither, the calm fallback. Never an
-                // error message.
+                // private and offline). When a model file is on the phone,
+                // brainChat returns either the answer or a plain explanation
+                // — it does not return null — so the question is not sent to
+                // the helper. Only with no model at all do we try the helper,
+                // then the calm fallback. Never an error dump.
+                if (repo.hasOnDeviceModel()) {
+                    notice = "Thinking with your bigger brain. The first answer can take a little while."
+                }
                 val deviceReply = try {
                     repo.brainChat(text, history.map { it.role to it.content })
                 } catch (e: Exception) {
                     null
                 }
+                notice = null
                 when {
                     deviceReply != null -> {
                         messages.add(Message(deviceReply, fromUser = false))

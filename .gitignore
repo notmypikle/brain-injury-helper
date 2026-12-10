@@ -151,5 +151,15 @@ vite.config.ts.timestamp-*
 # Local database
 bih.db
 *.db-journal
+
+# Signing keys. Never commit an upload or debug keystore (docs/PLAY_RELEASE.md).
+*.keystore
+*.jks
+
+# Android build output
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
 __pycache__/
 *.pyc

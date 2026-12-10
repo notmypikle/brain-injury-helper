@@ -7,6 +7,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,8 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.bih.app.data.ApiClient
-import com.bih.app.data.SettingsStore
+import com.bih.app.data.Repository
 import com.bih.app.ui.theme.BihTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -35,6 +35,7 @@ class ReadScreenActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         val text = intent.getStringExtra(EXTRA_SCREEN_TEXT)
         if (text.isNullOrBlank()) {
@@ -45,7 +46,7 @@ class ReadScreenActivity : ComponentActivity() {
 
         setContent {
             BihTheme {
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                     var speaking by remember { mutableStateOf(false) }
                     var paused by remember { mutableStateOf(false) }
                     var currentIndex by remember { mutableIntStateOf(0) }
@@ -61,7 +62,7 @@ class ReadScreenActivity : ComponentActivity() {
                     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
                     val listState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
-                    val api = remember { ApiClient(SettingsStore(this@ReadScreenActivity)) }
+                    val repo = remember { Repository(this@ReadScreenActivity) }
 
                     fun speakSection(i: Int) {
                         val engine = tts ?: return
@@ -93,13 +94,13 @@ class ReadScreenActivity : ComponentActivity() {
                         val folder = folderInput.trim()
                         scope.launch {
                             try {
-                                api.addNote(textToSave, folder)
+                                repo.addNote(textToSave, folder)
                                 notice = if (folder.isEmpty()) "Saved to your notes 📝"
                                          else "Saved in $folder 📝"
                                 showSaveDialog = false
                                 folderInput = ""
-                            } catch (e: ApiClient.ApiException) {
-                                notice = e.message
+                            } catch (e: Exception) {
+                                notice = e.message ?: "Couldn't save that. It's still on this screen."
                             }
                         }
                     }
@@ -289,8 +290,8 @@ class ReadScreenActivity : ComponentActivity() {
                                     // Folder chips are a convenience — the
                                     // dialog works even if this fails.
                                     scope.launch {
-                                        try { knownFolders = api.listNoteFolders() }
-                                        catch (e: ApiClient.ApiException) { }
+                                        try { knownFolders = repo.listNoteFolders() }
+                                        catch (e: Exception) { }
                                     }
                                 },
                                 modifier = Modifier.weight(1f),

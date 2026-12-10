@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +26,7 @@ class ScreenFillConfirmationActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         labels = intent.getStringArrayListExtra(EXTRA_LABELS) ?: run { finish(); return }
         values = intent.getStringArrayListExtra(EXTRA_VALUES) ?: run { finish(); return }
@@ -36,7 +38,7 @@ class ScreenFillConfirmationActivity : ComponentActivity() {
 
         setContent {
             BihTheme {
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                     var alsoTapSubmit by remember { mutableStateOf(false) }
                     Column(Modifier.padding(16.dp)) {
                         Text("Fill this screen?", style = MaterialTheme.typography.titleLarge)

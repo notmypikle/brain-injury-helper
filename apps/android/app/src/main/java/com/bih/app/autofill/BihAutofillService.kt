@@ -14,7 +14,7 @@ import android.view.View
 import android.view.autofill.AutofillId
 import android.widget.RemoteViews
 import com.bih.app.R
-import com.bih.app.data.SettingsStore
+import com.bih.app.data.OnDeviceProfile
 import java.util.Locale
 
 // Fills web/app form fields from the paperwork profile cache.
@@ -35,7 +35,7 @@ class BihAutofillService : AutofillService() {
         callback: FillCallback,
     ) {
         val structure = request.fillContexts.lastOrNull()?.structure
-        val profile = SettingsStore(this).profileCache
+        val profile = OnDeviceProfile.load(this)
         if (structure == null || profile.isEmpty()) {
             callback.onSuccess(null)
             return
