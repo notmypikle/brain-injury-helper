@@ -17,11 +17,11 @@ def test_health(client):
 
 
 def test_chat_greeting(client):
-    """The placeholder echo was replaced by the real assistant (2026-11-10)."""
+    """Hello is an open question, not a canned capabilities script."""
     r = client.post("/chat", json={"message": "hello"})
     assert r.status_code == 200
     body = r.json()
-    assert "reminder" in body["reply"]  # greeting explains capabilities
+    assert "Download my brain" in body["reply"]
     assert body["safety_flag"] is False
 
 

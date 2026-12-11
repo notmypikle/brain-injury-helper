@@ -17,7 +17,7 @@ import re
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import calm, db, llm
+from . import db, llm
 
 REMINDER_RE = re.compile(
     r"\b(?:remind me (?:to|about)|remember to) (.+)$", re.IGNORECASE
@@ -43,57 +43,6 @@ WHEN_IS_RE = re.compile(
     r"\b(?:what time is|when is|when'?s) (?:my |the )?(.+?)\??\s*$",
     re.IGNORECASE,
 )
-# Overstimulation ("it's too much") — a core accessibility need
-# (2026-11-10), handled by calm mode. Crisis detection in main.py runs
-# BEFORE this and always wins.
-OVERLOAD_RE = re.compile(
-    r"\b(too much|overwhelm\w*|too loud|too busy|can'?t cope|can'?t think"
-    r"|too many (things|people|sounds|noises)|sensory overload"
-    r"|shut ?down|meltdown)\b",
-    re.IGNORECASE,
-)
-# Pacing / energy (real-user miss 2026-12-01: "gentle ways to pace myself
-# on a busy day" fell through to the fallback). Mirror: LocalBrain.kt.
-PACING_RE = re.compile(
-    r"\b(pace (myself|yourself)|pacing|busy day|too much to do"
-    r"|running out of (energy|spoons)|low energy|no energy|so tired"
-    r"|exhausted|burn(ing|t)? out)\b",
-    re.IGNORECASE,
-)
-PACING_REPLY = (
-    "Pacing is a real skill, and it genuinely helps on busy days. \U0001F499\n"
-    "• Pick ONE most-important thing. Do that first.\n"
-    "• Break jobs into tiny pieces — 10 or 15 minutes each.\n"
-    "• Rest BEFORE you feel empty, not after. A short sit-down every hour.\n"
-    "• It's okay to move things to tomorrow — say \"remind me tomorrow\" and I'll hold them for you.\n"
-    "• If it gets to be too much, tap the \"Too much\" button and I'll help you slow down.\n"
-    "One thing at a time is enough. You're doing fine."
-)
-
-# Stretching (real-user miss 2026-12-01: "bih didnt give me stretching
-# tips or routines" — "stretching routine" hit the routine lookup and
-# "stretching tips" the fallback). Runs BEFORE the routine intent on
-# purpose. Mirror: LocalBrain.kt.
-STRETCHING_RE = re.compile(r"\b(stretch|stretches|stretching)\b", re.IGNORECASE)
-STRETCHING_REPLY = (
-    "Gentle stretching can really help a stiff or tired body. Go slowly, "
-    "and stop if anything hurts or makes you dizzy. \U0001F499\n"
-    "• Neck: tilt your ear toward one shoulder. Hold 10 seconds. Then the other side.\n"
-    "• Shoulders: roll them up, back and down — 5 slow circles.\n"
-    "• Side: reach one arm overhead, lean gently sideways. Hold 10 seconds. Switch arms.\n"
-    "• Back: sit tall and twist gently to one side. Hold 10 seconds. Switch sides.\n"
-    "• Legs: sitting down, straighten one leg out in front, then lower it. A few each side.\n"
-    "Breathe slowly through every stretch — never bounce or force it. "
-    "If your doctor or physio gave you stretches, theirs always come first.\n"
-    "Want a nudge? Say \"remind me to stretch at 10 am\"."
-)
-
-GREETING_RE = re.compile(
-    r"^\s*(hi+|hello+|hey+|good (morning|afternoon|evening))\b", re.IGNORECASE
-)
-THANKS_RE = re.compile(r"\b(thank|thanks|thx)\b", re.IGNORECASE)
-HELP_RE = re.compile(r"\b(help|what can you do)\b", re.IGNORECASE)
-
 IN_MINUTES_RE = re.compile(r"\bin (\d+) (minute|hour)s?\b", re.IGNORECASE)
 AT_TIME_RE = re.compile(r"\bat (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE)
 TOMORROW_RE = re.compile(r"\btomorrow\b", re.IGNORECASE)
@@ -114,7 +63,10 @@ def parse_due(text: str) -> datetime | None:
     # it to the "at" form the time engine understands.
     m = re.match(r"(?i)^(tomorrow|today)\s+(.+)$", t)
     if m:
-        t = f"{m.group(1)} at {m.group(2)}"
+        rest = m.group(2).strip()
+        if not re.match(r"(?i)^at\b", rest):
+            rest = f"at {rest}"
+        t = f"{m.group(1)} {rest}"
     t = re.sub(r"(?i)\btoday\b", "", t).strip()  # "today" = no date change
     # Reuse the assistant's time engine; a bare '6 pm' parses as 'at 6 pm'.
     if not re.match(r"(?i)^(in |at |tomorrow)", t):
@@ -130,19 +82,13 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
     so the caller can offer the message to the optional local LLM
     (llm.py) before settling for the fallback."""
     for handler in (
-        _overload_intent,
         _reminder_intent,
         _note_intent,
         _when_is_intent,
         _folder_intent,
         _list_day_intent,
         _notes_list_intent,
-        _pacing_intent,
-        _stretching_intent,
         _routine_intent,
-        _greeting,
-        _thanks,
-        _help,
     ):
         reply = handler(message, conn)
         if reply is not None:
@@ -324,65 +270,10 @@ def _routine_intent(message: str, conn: sqlite3.Connection) -> str | None:
     return "No routines yet. Make one in the Routines tab and I'll walk you through it."
 
 
-def _pacing_intent(message: str, conn: sqlite3.Connection) -> str | None:
-    if not PACING_RE.search(message):
-        return None
-    return PACING_REPLY
-
-
-def _stretching_intent(message: str, conn: sqlite3.Connection) -> str | None:
-    """Stretching questions get real tips. If the user made their OWN
-    stretching routine, walk through it and still attach the tips."""
-    if not STRETCHING_RE.search(message):
-        return None
-    own = next(
-        (r for r in db.list_routines(conn)
-         if r["name"].lower() in ("stretch", "stretches", "stretching")),
-        None,
-    )
-    if own:
-        steps = "\n".join(f"{i}. {s}" for i, s in enumerate(own["steps"], 1))
-        return (f"Your {own['name']} routine — one step at a time:\n{steps}\n\n"
-                + STRETCHING_REPLY)
-    return STRETCHING_REPLY
-
-
-# --- Overstimulation / calm mode --------------------------------------------
-
-def _overload_intent(message: str, conn: sqlite3.Connection) -> str | None:
-    """'It's too much' → start calming immediately + point at calm mode."""
-    if not OVERLOAD_RE.search(message):
-        return None
-    return calm.OVERLOAD_REPLY
-
-
-# --- Small talk / guidance ---------------------------------------------------
-
-def _greeting(message: str, conn: sqlite3.Connection) -> str | None:
-    if not GREETING_RE.search(message):
-        return None
-    return ("Hello! 😊 What can I do for you — set a reminder, save a note, "
-            "walk through a routine, or help with paperwork?")
-
-
-def _thanks(message: str, conn: sqlite3.Connection) -> str | None:
-    if not THANKS_RE.search(message):
-        return None
-    return "Anytime. I'm always here. 💙"
-
-
-def _help(message: str, conn: sqlite3.Connection) -> str | None:
-    if not HELP_RE.search(message):
-        return None
-    return ("I can:\n"
-            "• Remind you — \"remind me to take meds at 6 pm\"\n"
-            "• Remember things — \"remember that my red folder has my forms\"\n"
-            "• Show your day — \"what's on today\"\n"
-            "• Walk through routines — \"morning routine\"\n"
-            "• Help with paperwork — the Forms tab\n"
-            "One thing at a time is absolutely fine.")
-
-
 def _fallback() -> str:
-    return ("I'm listening. I can set reminders, save notes, walk through "
-            "routines, or help with paperwork — just tell me which you'd like.")
+    return (
+        "I can't answer that open question from a script. "
+        "On the phone, open Settings and tap \"Download my brain\". "
+        "It stays on the phone, and nothing is sent away. "
+        "I can still set reminders, save notes, and walk through routines."
+    )

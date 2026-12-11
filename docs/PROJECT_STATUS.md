@@ -5,17 +5,23 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-11
 
-## 🐛 v0.5.5 — open questions no longer share one canned line (2026-12-11)
-"show me a foot stretch" was matching the single stretching script (neck,
-shoulders, back, legs) — the same text for every stretch — and that
-script ran before the on-device model, so the real brain never saw the
-question. Other open questions, with no model on the phone, fell through
-to "I'm listening…", which sounds like an answer and is the same line
-every time. With the brain file on the phone, a stretch question now goes
-to the model. With no brain file, a named stretch (foot, ankle, neck, …)
-gets that stretch, and only a vague "stretching tips" still uses the
-full-body script. An open question with no downloaded brain says so and
-points at Settings → Download my brain. No new network call.
+## 🐛 v0.5.5 — chat no longer answers from topic scripts (2026-12-11)
+"show me a foot stretch" was matching one hard-coded stretching script
+(neck, shoulders, back, legs) before the on-device model ever saw the
+question. The same pattern covered pacing, "too much", weather, news,
+hello, thanks, and "what can you do". Those scripts are gone. A question
+is answered by the on-device model from the words the person typed. With
+no model file, every open question gets one line: open Settings and tap
+"Download my brain". Chat still sets reminders, saves and reads notes,
+lists the day, walks through a saved routine, tells the phone's time and
+date, and shows the 988 crisis message. The Too much button still walks
+its own calm steps when tapped. No new network call.
+On v0.5.4 a finished download still got the stretch script, because that
+script ran before the model. The download is the file
+`files/models/lfm3-1.7b.litertlm`. Chat looks for that file on every
+question, so no restart is required. Settings now says "Brain: ready",
+"Brain: not downloaded", or "Brain: failed to load". A file that is there
+but is not a usable brain counts as failed, not ready.
 versionCode 14 / 0.5.5. The CI log that said a missing BIH_DEBUG_KEYSTORE
 means a fresh debug key was wrong: debug builds use the committed
 debug.keystore unless that secret is set. The workflow message now says so,

@@ -52,9 +52,12 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var cancelDownload by remember { mutableStateOf(false) }
     var chosenModel by remember { mutableStateOf(LocalLlm.MODELS.first()) }
+    var brainLine by remember { mutableStateOf("Brain: not downloaded") }
     LaunchedEffect(Unit) {
         LocalLlm.refreshStatus(context)
         modelStatus = LocalLlm.status
+        modelDetail = LocalLlm.statusDetail
+        brainLine = LocalLlm.brainStatusLine(context)
         LocalLlm.downloadedModel(context)?.let { chosenModel = it }
     }
 
@@ -97,6 +100,18 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (downloadProgress == null) {
+                    Text(
+                        brainLine,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = when (brainLine) {
+                            "Brain: ready" -> MaterialTheme.colorScheme.primary
+                            "Brain: failed to load" -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 when {
                     downloadProgress != null -> {
                         LinearProgressIndicator(
@@ -131,7 +146,7 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                 val offerDownload = downloadProgress == null &&
                     modelStatus != LocalLlm.Status.READY &&
                     modelStatus != LocalLlm.Status.LOADED &&
-                    (modelStatus != LocalLlm.Status.FAILED || LocalLlm.downloadedModel(context) == null)
+                    modelStatus != LocalLlm.Status.LOADING
                 if (offerDownload) {
                     LocalLlm.MODELS.forEach { m ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,6 +166,7 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                                 downloadProgress = null
                                 modelStatus = LocalLlm.status
                                 modelDetail = LocalLlm.statusDetail
+                                brainLine = LocalLlm.brainStatusLine(context)
                             }
                         },
                         modifier = Modifier.padding(top = 8.dp),

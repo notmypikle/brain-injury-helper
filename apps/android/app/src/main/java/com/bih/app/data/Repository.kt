@@ -24,16 +24,16 @@ class Repository(private val appContext: Context) {
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
     // --- Chat brain ---
-    // Returns null when no local intent matches — the caller may then try
-    // the optional helper for free-form chat, else use fallbackReply().
-    suspend fun brainReply(message: String, modelReady: Boolean = false): LocalBrain.BrainReply? =
-        io { LocalBrain.respond(db, message, modelReady) }
+    // Returns null when no local action matches. The caller then asks the
+    // on-device model, or shows LocalBrain.NO_MODEL. No helper call.
+    suspend fun brainReply(message: String): LocalBrain.BrainReply? =
+        io { LocalBrain.respond(db, message) }
 
-    fun fallbackReply(): String = LocalBrain.FALLBACK
+    fun fallbackReply(): String = LocalBrain.NO_MODEL
 
     // Free-form Q&A (Phase A.5 — the user-OWNED bigger brain): tries the
     // on-device open model the user downloaded. Returns null when no model
-    // is ready or it can't answer — the caller uses fallbackReply().
+    // is ready or it can't answer — the caller shows NO_MODEL.
     // Privacy: only the question + recent chat go to the model, never
     // database contents (S5/S10, same rule as the API's llm.py).
     suspend fun brainChat(

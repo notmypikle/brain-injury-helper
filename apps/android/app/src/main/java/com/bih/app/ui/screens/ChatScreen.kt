@@ -235,13 +235,11 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                 listState.animateScrollToItem(messages.size - 1)
                 return@launch
             }
-            // ON-DEVICE FIRST (v0.2.0 — the self-contained release): crisis
-            // check, reminders, notes, routines, calm mode and the everyday
-            // answers all happen inside the app. No Termux, no "can't reach
-            // the helper" dead-end (user report 2026-12-01: the app shut
-            // people OUT when the helper was down).
+            // Actions and the crisis check run here. Open questions are not
+            // answered from a script: the on-device model answers them, or
+            // the person is told how to download that brain.
             val modelReady = repo.hasOnDeviceModel()
-            val local = try { repo.brainReply(text, modelReady) } catch (e: Exception) { null }
+            val local = try { repo.brainReply(text) } catch (e: Exception) { null }
             if (local != null) {
                 messages.add(Message(local.text, fromUser = false, isSafety = local.isSafety))
                 speak(local.text)
@@ -273,11 +271,9 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                     }
                 }
             } else {
-                // Free-form question. The on-device model answers when the
-                // file is on the phone — including a specific stretch, which
-                // the canned full-body script must not steal. With no model,
-                // a named stretch gets that stretch; anything else is told
-                // how to download the brain. Nothing is sent to the helper.
+                // Open question. The on-device model writes the answer from
+                // this question. With no model file, one message explains
+                // how to download it. Nothing is sent to the helper.
                 if (modelReady) {
                     notice = "Thinking with your bigger brain. The first answer can take a little while."
                 }
@@ -287,13 +283,10 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                     null
                 }
                 notice = null
-                val reply = deviceReply ?: LocalBrain.stretchReply(text) ?: if (modelReady) {
+                val reply = deviceReply ?: if (modelReady) {
                     "The bigger brain stumbled on that one. Ask me again in a moment, " +
                         "or try a reminder, a note, or a routine."
                 } else {
-                    // No model file: do not call the helper. An open question
-                    // used to become "I'm listening…", which is the same line
-                    // for every question and hides how to get real answers.
                     LocalBrain.NO_MODEL
                 }
                 messages.add(Message(reply, fromUser = false))

@@ -90,16 +90,39 @@ object LocalLlm {
 
     fun hasOnDeviceModel(context: Context): Boolean = downloadedModel(context) != null
 
+    /** What Settings shows. Read from the file on every call, so a finished
+     *  download is visible without restarting the app. The in-memory
+     *  [status] flag is only a cache of that file plus the last load attempt. */
+    fun brainStatusLine(context: Context): String {
+        if (status == Status.DOWNLOADING) return "Brain: not downloaded"
+        refreshStatus(context)
+        return when (status) {
+            Status.FAILED -> "Brain: failed to load"
+            Status.NOT_DOWNLOADED -> "Brain: not downloaded"
+            else -> "Brain: ready"
+        }
+    }
+
     fun refreshStatus(context: Context) {
-        if (status == Status.LOADED || status == Status.LOADING || status == Status.DOWNLOADING) return
-        val have = downloadedModel(context) != null
-        if (!have) {
+        if (status == Status.LOADING || status == Status.DOWNLOADING) return
+        val model = downloadedModel(context)
+        if (model == null) {
             // Keep a failure explanation (damaged file we just removed)
             // until the next download replaces it.
             if (status != Status.FAILED) status = Status.NOT_DOWNLOADED
             return
         }
-        if (status == Status.FAILED) return
+        val problem = ModelGate.message(ModelGate.inspect(modelFile(context, model)))
+        if (problem != null) {
+            // A file in the model slot that is not a usable brain.
+            status = Status.FAILED
+            statusDetail = problem
+            return
+        }
+        // A good file stays "failed" until the process restarts or a new
+        // load succeeds. Low memory is that kind of failure: the file is
+        // fine, the last attempt was not.
+        if (status == Status.FAILED || status == Status.LOADED) return
         status = Status.READY
     }
 
