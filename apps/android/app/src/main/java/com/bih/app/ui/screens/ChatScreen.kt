@@ -39,6 +39,7 @@ import com.bih.app.data.ApiClient
 import com.bih.app.data.ChatMessage
 import com.bih.app.data.KeystoreCipher
 import com.bih.app.data.Repository
+import com.bih.app.data.local.LocalBrain
 import com.bih.app.notifications.ReminderScheduler
 import com.bih.app.ui.CalmPill
 import kotlinx.coroutines.launch
@@ -239,7 +240,8 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
             // answers all happen inside the app. No Termux, no "can't reach
             // the helper" dead-end (user report 2026-12-01: the app shut
             // people OUT when the helper was down).
-            val local = try { repo.brainReply(text) } catch (e: Exception) { null }
+            val modelReady = repo.hasOnDeviceModel()
+            val local = try { repo.brainReply(text, modelReady) } catch (e: Exception) { null }
             if (local != null) {
                 messages.add(Message(local.text, fromUser = false, isSafety = local.isSafety))
                 speak(local.text)
@@ -271,14 +273,12 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                     }
                 }
             } else {
-                // Free-form question — the user-OWNED on-device model
-                // answers first (Phase A.5: the open model they downloaded,
-                // private and offline). When a model file is on the phone,
-                // brainChat returns either the answer or a plain explanation
-                // — it does not return null — so the question is not sent to
-                // the helper. Only with no model at all do we try the helper,
-                // then the calm fallback. Never an error dump.
-                if (repo.hasOnDeviceModel()) {
+                // Free-form question. The on-device model answers when the
+                // file is on the phone — including a specific stretch, which
+                // the canned full-body script must not steal. With no model,
+                // a named stretch gets that stretch; anything else is told
+                // how to download the brain. Nothing is sent to the helper.
+                if (modelReady) {
                     notice = "Thinking with your bigger brain. The first answer can take a little while."
                 }
                 val deviceReply = try {
@@ -287,21 +287,17 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                     null
                 }
                 notice = null
-                when {
-                    deviceReply != null -> {
-                        messages.add(Message(deviceReply, fromUser = false))
-                        speak(deviceReply)
-                    }
-                    else -> try {
-                        val resp = api.chat(text, history)
-                        messages.add(Message(resp.reply, fromUser = false, isSafety = resp.safety_flag))
-                        speak(resp.reply)
-                    } catch (e: ApiClient.ApiException) {
-                        val fb = repo.fallbackReply()
-                        messages.add(Message(fb, fromUser = false))
-                        speak(fb)
-                    }
+                val reply = deviceReply ?: LocalBrain.stretchReply(text) ?: if (modelReady) {
+                    "The bigger brain stumbled on that one. Ask me again in a moment, " +
+                        "or try a reminder, a note, or a routine."
+                } else {
+                    // No model file: do not call the helper. An open question
+                    // used to become "I'm listening…", which is the same line
+                    // for every question and hides how to get real answers.
+                    LocalBrain.NO_MODEL
                 }
+                messages.add(Message(reply, fromUser = false))
+                speak(reply)
             }
             // Chat can create reminders — keep their alarms in step right
             // away, not just when the Today tab opens.

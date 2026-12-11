@@ -29,7 +29,7 @@ jobs:
           BIH_DEBUG_KEYSTORE: ${{ secrets.BIH_DEBUG_KEYSTORE }}
         run: |
           if [ -z "$BIH_DEBUG_KEYSTORE" ]; then
-            echo "BIH_DEBUG_KEYSTORE is not set. Debug APKs use a fresh debug key, so they will not update over each other (risk I8). See docs/PLAY_RELEASE.md."
+            echo "BIH_DEBUG_KEYSTORE is not set. Debug APKs will be signed with the committed apps/android/app/debug.keystore (android / androiddebugkey), so they install over each other."
             exit 0
           fi
           mkdir -p "$RUNNER_TEMP"

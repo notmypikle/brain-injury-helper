@@ -102,6 +102,70 @@ object LocalBrain {
         "I'm listening. I can set reminders, save notes, walk through " +
             "routines, or help with paperwork — just tell me which you'd like."
 
+    /** Open question, and the bigger brain is not on the phone. Not the
+     *  listening line — that one hid the fact that no model was answering. */
+    const val NO_MODEL =
+        "I can't answer that open question yet — my bigger brain isn't on this phone. " +
+            "Open Settings and tap \"Download my brain\". It stays on your phone, and " +
+            "nothing is sent away. I can still set reminders, save notes, and walk through routines."
+
+    private val BODY_STRETCHES = listOf(
+        "foot" to (
+            "A gentle foot stretch, sitting down. Stop if it hurts or makes you dizzy. " +
+                "Your physio's stretches come first — this is not medical advice. 💙\n" +
+                "• Sit tall and lift one foot a little.\n" +
+                "• Point the toes away, then pull them back toward your shin. Slow. 5 times.\n" +
+                "• Draw small circles with the ankle, one way, then the other.\n" +
+                "• Put the foot down. Do the other foot."
+            ),
+        "ankle" to (
+            "A gentle ankle stretch, sitting down. Stop if it hurts. " +
+                "This is not medical advice. 💙\n" +
+                "• Sit with one foot off the floor.\n" +
+                "• Slowly circle the ankle 5 times each way.\n" +
+                "• Point the toes, then flex them. Hold each for 5 seconds.\n" +
+                "• Switch feet."
+            ),
+        "neck" to (
+            "A gentle neck stretch. Stop if it hurts or you feel dizzy. " +
+                "This is not medical advice. 💙\n" +
+                "• Sit tall. Drop your right ear toward your right shoulder. Hold 10 seconds.\n" +
+                "• Come back to the middle. Do the left side.\n" +
+                "• Look slowly over your right shoulder, then your left. Don't force it."
+            ),
+        "shoulder" to (
+            "A gentle shoulder stretch. Stop if it hurts. This is not medical advice. 💙\n" +
+                "• Sit or stand tall.\n" +
+                "• Roll both shoulders up, back, and down. 5 slow circles.\n" +
+                "• Hug yourself, hands on opposite shoulders. Hold 10 seconds. Breathe."
+            ),
+        "back" to (
+            "A gentle back stretch, sitting down. Stop if it hurts. This is not medical advice. 💙\n" +
+                "• Sit tall at the front of the chair.\n" +
+                "• Hug yourself and turn slowly to the right. Hold 10 seconds.\n" +
+                "• Come back to the middle. Turn to the left. Hold 10 seconds."
+            ),
+        "hip" to (
+            "A gentle hip stretch, sitting down. Stop if it hurts. This is not medical advice. 💙\n" +
+                "• Sit tall. Cross your right ankle over your left knee, only as far as is easy.\n" +
+                "• Sit a little taller. Hold 10 seconds. Breathe.\n" +
+                "• Switch sides."
+            ),
+        "wrist" to (
+            "A gentle wrist stretch. Stop if it hurts. This is not medical advice. 💙\n" +
+                "• Hold your right arm out, palm up.\n" +
+                "• With the other hand, ease the fingers back toward you. Hold 10 seconds.\n" +
+                "• Turn the palm down and ease the hand the other way. Hold 10 seconds.\n" +
+                "• Switch hands."
+            ),
+        "leg" to (
+            "A gentle leg stretch, sitting down. Stop if it hurts. This is not medical advice. 💙\n" +
+                "• Sit tall. Straighten one leg out in front of you.\n" +
+                "• Flex the foot so the toes point up. Hold 10 seconds.\n" +
+                "• Lower the leg. Do the other side. A few each."
+            ),
+    )
+
     // --- Intent patterns (ports — same order as assistant.py match_intent) ---
     private val REMINDER_RE = Regex(
         """\b(?:remind me (?:to|about)|remember to) (.+)${'$'}""", RegexOption.IGNORE_CASE,
@@ -145,16 +209,18 @@ object LocalBrain {
     private val TOMORROW_RE = Regex("""\btomorrow\b""", RegexOption.IGNORE_CASE)
 
     /** Crisis first — always. Then the local tool-use intents. Returns null
-     *  when nothing matches so the caller can try the optional helper (LLM)
-     *  before settling for FALLBACK. */
-    fun respond(db: LocalDb, message: String): BrainReply? {
+     *  when nothing matches so chat can ask the on-device model.
+     *  [modelReady] means a bigger-brain file is already on the phone: a
+     *  stretch question is then left for the model. The full-body script
+     *  must not answer "show me a foot stretch". */
+    fun respond(db: LocalDb, message: String, modelReady: Boolean = false): BrainReply? {
         if (CRISIS_RE.containsMatchIn(message)) {
             return BrainReply(CRISIS_REPLY, isSafety = true)
         }
-        return matchIntent(db, message)?.let { BrainReply(it) }
+        return matchIntent(db, message, modelReady)?.let { BrainReply(it) }
     }
 
-    private fun matchIntent(db: LocalDb, message: String): String? {
+    private fun matchIntent(db: LocalDb, message: String, modelReady: Boolean): String? {
         overloadIntent(message)?.let { return it }
         reminderIntent(db, message)?.let { return it }
         noteIntent(db, message)?.let { return it }
@@ -163,7 +229,7 @@ object LocalBrain {
         listDayIntent(db, message)?.let { return it }
         notesListIntent(db, message)?.let { return it }
         pacingIntent(message)?.let { return it }
-        stretchingIntent(db, message)?.let { return it }
+        stretchingIntent(db, message, modelReady)?.let { return it }
         timeIntent(message)?.let { return it }
         dateIntent(message)?.let { return it }
         weatherIntent(message)?.let { return it }
@@ -367,8 +433,29 @@ object LocalBrain {
      *  still attach the tips; otherwise just give the tips. The routine
      *  lookup is best-effort (runCatching): tips must NEVER depend on the
      *  database being healthy — this is an answer, not a lookup (P17). */
-    private fun stretchingIntent(db: LocalDb, message: String): String? {
+    /** Body-part questions ("show me a foot stretch") get that stretch,
+     *  not the same general list every time. Null when this isn't a
+     *  stretch question. The general list is for a vague ask. */
+    internal fun stretchReply(message: String): String? {
         if (!STRETCHING_RE.containsMatchIn(message)) return null
+        for ((part, reply) in BODY_STRETCHES) {
+            if (Regex("""\b$part\b""", RegexOption.IGNORE_CASE).containsMatchIn(message)) {
+                return reply
+            }
+        }
+        return STRETCHING_REPLY
+    }
+
+    private fun stretchingIntent(db: LocalDb, message: String, modelReady: Boolean): String? {
+        if (stretchReply(message) == null) return null
+        val namesARoutine = ROUTINE_RE.containsMatchIn(message)
+        // The downloaded brain answers real stretch questions. The canned
+        // full-body list is only for a vague ask when that brain isn't here.
+        // "stretching routine" stays local so it doesn't get scolded as a
+        // missing routine.
+        if (modelReady && !namesARoutine) return null
+        val specific = stretchReply(message)!!
+        if (specific != STRETCHING_REPLY) return specific
         val own = runCatching {
             db.listRoutines().firstOrNull {
                 it.name.lowercase() in listOf("stretch", "stretches", "stretching")
@@ -378,7 +465,7 @@ object LocalBrain {
             val steps = own.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
             return "Your ${own.name} routine — one step at a time:\n$steps\n\n" + STRETCHING_REPLY
         }
-        return STRETCHING_REPLY
+        return specific
     }
 
     // --- Time / date / weather / news (device-local answers) ----------------

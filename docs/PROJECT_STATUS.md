@@ -3,7 +3,23 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
+
+## 🐛 v0.5.5 — open questions no longer share one canned line (2026-12-11)
+"show me a foot stretch" was matching the single stretching script (neck,
+shoulders, back, legs) — the same text for every stretch — and that
+script ran before the on-device model, so the real brain never saw the
+question. Other open questions, with no model on the phone, fell through
+to "I'm listening…", which sounds like an answer and is the same line
+every time. With the brain file on the phone, a stretch question now goes
+to the model. With no brain file, a named stretch (foot, ankle, neck, …)
+gets that stretch, and only a vague "stretching tips" still uses the
+full-body script. An open question with no downloaded brain says so and
+points at Settings → Download my brain. No new network call.
+versionCode 14 / 0.5.5. The CI log that said a missing BIH_DEBUG_KEYSTORE
+means a fresh debug key was wrong: debug builds use the committed
+debug.keystore unless that secret is set. The workflow message now says so,
+and the debug build type is pinned to that signing config.
 
 ## 🌙 v0.5.4 — Evening Calm (2026-12-10)
 Visual refresh only. Evening Calm is the default: warm charcoal

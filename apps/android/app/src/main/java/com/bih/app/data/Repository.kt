@@ -26,8 +26,8 @@ class Repository(private val appContext: Context) {
     // --- Chat brain ---
     // Returns null when no local intent matches — the caller may then try
     // the optional helper for free-form chat, else use fallbackReply().
-    suspend fun brainReply(message: String): LocalBrain.BrainReply? =
-        io { LocalBrain.respond(db, message) }
+    suspend fun brainReply(message: String, modelReady: Boolean = false): LocalBrain.BrainReply? =
+        io { LocalBrain.respond(db, message, modelReady) }
 
     fun fallbackReply(): String = LocalBrain.FALLBACK
 
