@@ -13,9 +13,13 @@
    does not copy notes into a Google account. The old helper can still
    point `BIH_LLM_URL` at a model server; that is optional and not how
    the app answers today
-3. Encryption in transit and at rest
-4. Least-privilege Android permissions, requested only when needed
-5. User can export, delete, and wipe all data
+3. Downloaded files are checked before use. A brain file, an update,
+   or a pack is kept only when its SHA-256 matches the pin stored in
+   the app. If it does not match, the file is removed. The pins for
+   Qwen3 4B and LFM3 1.7B are added in the v0.5.7 code change.
+4. Encryption in transit and at rest
+5. Least-privilege Android permissions, requested only when needed
+6. User can export, delete, and wipe all data
 
 ## Safety boundaries
 - Not a clinician, lawyer, or emergency service
