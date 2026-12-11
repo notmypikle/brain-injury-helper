@@ -22,6 +22,11 @@ script ran before the model. The download is the file
 question, so no restart is required. Settings now says "Brain: ready",
 "Brain: not downloaded", or "Brain: failed to load". A file that is there
 but is not a usable brain counts as failed, not ready.
+Answer quality: the prompt now asks for concrete steps and a doctor line
+only when symptoms sound severe. The on-screen greeting is not sent back
+to the model. Sampling stays at temperature 0.1 and top-k 50; top-p is 1.0
+and the repetition penalty is off. Replies stop at 180 tokens. The model
+is still LFM3 1.7B int4.
 versionCode 14 / 0.5.5. The CI log that said a missing BIH_DEBUG_KEYSTORE
 means a fresh debug key was wrong: debug builds use the committed
 debug.keystore unless that secret is set. The workflow message now says so,
