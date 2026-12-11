@@ -53,6 +53,7 @@ fun SignatureScreen(store: SignatureStore, onBack: () -> Unit) {
                                 strokes = strokes + SignatureStroke(
                                     current.map { SignaturePoint(it.x, it.y) },
                                 )
+                                store.save(strokes)
                             }
                             current = emptyList()
                             saved = false

@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -20,12 +21,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun NotesScreen(repo: Repository) {
     var notes by remember { mutableStateOf<List<Note>>(emptyList()) }
-    var input by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     // Press-and-hold a note to edit it (user request 2026-11-11).
-    var editing by remember { mutableStateOf<Note?>(null) }
-    var editText by remember { mutableStateOf("") }
-    var editFolder by remember { mutableStateOf("") }
+    var editingId by rememberSaveable { mutableStateOf(-1) }
+    var editText by rememberSaveable { mutableStateOf("") }
+    var editFolder by rememberSaveable { mutableStateOf("") }
+    val editing = notes.firstOrNull { it.id == editingId }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -61,7 +63,7 @@ fun NotesScreen(repo: Repository) {
 
         editing?.let { note ->
             AlertDialog(
-                onDismissRequest = { editing = null },
+                onDismissRequest = { editingId = -1 },
                 title = { Text("Edit note") },
                 text = {
                     Column {
@@ -84,14 +86,14 @@ fun NotesScreen(repo: Repository) {
                         scope.launch {
                             try {
                                 repo.editNote(note.id, editText, editFolder)
-                                editing = null
+                                editingId = -1
                                 refresh()
                             } catch (e: Repository.RepoException) { error = e.message }
                         }
                     }) { Text("Save") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editing = null }) { Text("Cancel") }
+                    TextButton(onClick = { editingId = -1 }) { Text("Cancel") }
                 },
             )
         }
@@ -103,7 +105,7 @@ fun NotesScreen(repo: Repository) {
                         .combinedClickable(
                             onClick = {},
                             onLongClick = {
-                                editing = note
+                                editingId = note.id
                                 editText = note.text
                                 editFolder = note.folder
                             },

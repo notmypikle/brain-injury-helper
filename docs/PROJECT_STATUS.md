@@ -5,6 +5,16 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-11
 
+## 🔙 v0.5.10 — back returns to the screen you left (2026-12-11)
+The back button and back gesture used to jump to Chat from any tab,
+because each tab tap cleared the history. They now return one screen
+at a time: Settings after Today goes back to Today, then to Chat.
+Back from Chat still leaves the app. A form, a checklist, My details,
+and the add-routine card close themselves first. Words you typed are
+kept when you come back. The debug APK is still signed with the
+committed debug key, and versionCode 19 is higher than 0.5.9, so it
+installs over that APK. versionCode 19 / 0.5.10.
+
 ## 📋 v0.5.9 — a tip question is not a to-do list (2026-12-11)
 "can you give me a few tips on what to do for a leg cramp" was answered
 "Nothing due right now." The today-list rule matched the words "to do"

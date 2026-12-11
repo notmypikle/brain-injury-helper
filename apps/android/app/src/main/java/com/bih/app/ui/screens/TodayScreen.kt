@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,8 +67,8 @@ fun TodayScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    var newText by remember { mutableStateOf("") }
-    var newDue by remember { mutableStateOf("") }
+    var newText by rememberSaveable { mutableStateOf("") }
+    var newDue by rememberSaveable { mutableStateOf("") }
 
     val hour = LocalTime.now().hour
     val hello = when {

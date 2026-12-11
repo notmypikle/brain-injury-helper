@@ -1,11 +1,13 @@
 package com.bih.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -14,6 +16,8 @@ import com.bih.app.data.PaperworkDocument
 import com.bih.app.data.PaperworkTemplate
 import com.bih.app.data.Repository
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 // Standard "My details" keys — anything saved here auto-fills matching
 // form fields, so the user only ever types it once.
@@ -40,11 +44,22 @@ fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
     var templates by remember { mutableStateOf<List<PaperworkTemplate>>(emptyList()) }
     var documents by remember { mutableStateOf<List<PaperworkDocument>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var filling by remember { mutableStateOf<PaperworkTemplate?>(null) }
-    var viewing by remember { mutableStateOf<PaperworkDocument?>(null) }
+    var fillingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var viewingId by rememberSaveable { mutableStateOf(-1) }
     var checklists by remember { mutableStateOf<List<PaperworkChecklist>>(emptyList()) }
-    var viewingChecklist by remember { mutableStateOf<PaperworkChecklist?>(null) }
+    var checklistId by rememberSaveable { mutableStateOf<String?>(null) }
+    val filling = templates.firstOrNull { it.id == fillingId }
+    val viewing = documents.firstOrNull { it.id == viewingId }
+    val viewingChecklist = checklists.firstOrNull { it.id == checklistId }
     val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = fillingId != null || viewingId >= 0 || checklistId != null) {
+        when {
+            fillingId != null -> fillingId = null
+            viewingId >= 0 -> viewingId = -1
+            else -> checklistId = null
+        }
+    }
 
     fun refresh() {
         scope.launch {
@@ -64,19 +79,19 @@ fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
 
     when {
         filling != null -> FillForm(
-            template = filling!!,
+            template = filling,
             profile = profile,
             onDone = { doc ->
-                filling = null
-                viewing = doc
+                fillingId = null
+                viewingId = doc.id
                 refresh()
             },
-            onCancel = { filling = null },
+            onCancel = { fillingId = null },
             repo = repo,
         )
-        viewing != null -> DocumentView(doc = viewing!!, onClose = { viewing = null })
+        viewing != null -> DocumentView(doc = viewing, onClose = { viewingId = -1 })
         viewingChecklist != null -> ChecklistView(
-            checklist = viewingChecklist!!, onClose = { viewingChecklist = null },
+            checklist = viewingChecklist, onClose = { checklistId = null },
         )
         else -> FormsList(
             templates = templates,
@@ -84,8 +99,8 @@ fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
             documents = documents,
             profile = profile,
             error = error,
-            onPick = { filling = it },
-            onView = { viewing = it },
+            onPick = { fillingId = it.id },
+            onView = { viewingId = it.id },
             onDelete = { id ->
                 scope.launch {
                     try { repo.deleteDocument(id); refresh() }
@@ -102,7 +117,7 @@ fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
                 }
             },
             onOpenSignature = onOpenSignature,
-            onPickChecklist = { viewingChecklist = it },
+            onPickChecklist = { checklistId = it.id },
         )
     }
 }
@@ -121,9 +136,19 @@ private fun FormsList(
     onOpenSignature: () -> Unit,
     onPickChecklist: (PaperworkChecklist) -> Unit = {},
 ) {
-    var showDetails by remember { mutableStateOf(false) }
-    // Editable copies of the profile fields.
-    val edits = remember { mutableStateMapOf<String, String>() }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    var editsJson by rememberSaveable { mutableStateOf("") }
+    val edits = remember {
+        mutableStateMapOf<String, String>().apply {
+            if (editsJson.isNotBlank()) {
+                runCatching { putAll(Json.decodeFromString<Map<String, String>>(editsJson)) }
+            }
+        }
+    }
+    fun keepEdits() {
+        editsJson = Json.encodeToString(edits.toMap())
+    }
+    BackHandler(enabled = showDetails) { showDetails = false }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         item {
@@ -142,6 +167,7 @@ private fun FormsList(
                     if (!showDetails) {
                         edits.clear()
                         DETAIL_FIELDS.forEach { (k, _) -> edits[k] = profile[k] ?: "" }
+                        keepEdits()
                     }
                     showDetails = !showDetails
                 }) { Text(if (showDetails) "Close My details" else "My details (auto-fill)") }
@@ -157,7 +183,10 @@ private fun FormsList(
                         DETAIL_FIELDS.forEach { (key, label) ->
                             OutlinedTextField(
                                 value = edits[key] ?: "",
-                                onValueChange = { edits[key] = it },
+                                onValueChange = {
+                                    edits[key] = it
+                                    keepEdits()
+                                },
                                 label = { Text(label) },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             )
@@ -238,10 +267,13 @@ private fun FillForm(
     repo: Repository,
 ) {
     // Pre-fill auto fields from the profile so the user only answers what's new.
-    val answers = remember {
+    var answersJson by rememberSaveable(template.id) { mutableStateOf("") }
+    val answers = remember(template.id) {
+        val restored = if (answersJson.isBlank()) emptyMap()
+        else runCatching { Json.decodeFromString<Map<String, String>>(answersJson) }.getOrElse { emptyMap() }
         mutableStateMapOf<String, String>().apply {
             template.fields.forEach { f ->
-                put(f.key, if (f.auto) profile[f.key] ?: "" else "")
+                put(f.key, restored[f.key] ?: if (f.auto) profile[f.key] ?: "" else "")
             }
         }
     }
@@ -261,7 +293,10 @@ private fun FillForm(
         items(template.fields, key = { it.key }) { field ->
             OutlinedTextField(
                 value = answers[field.key] ?: "",
-                onValueChange = { answers[field.key] = it },
+                onValueChange = {
+                    answers[field.key] = it
+                    answersJson = Json.encodeToString(answers.toMap())
+                },
                 label = { Text(field.label) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 minLines = if (field.label.length > 30) 2 else 1,

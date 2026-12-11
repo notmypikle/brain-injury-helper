@@ -4,6 +4,7 @@ import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +34,7 @@ private val FALLBACK_STEPS = listOf(
 @Composable
 fun CalmScreen(api: ApiClient, onBack: () -> Unit) {
     var steps by remember { mutableStateOf(FALLBACK_STEPS) }
-    var index by remember { mutableStateOf(0) }
+    var index by rememberSaveable { mutableStateOf(0) }
     var readAloud by remember { mutableStateOf(false) }
     val context = LocalContext.current
 

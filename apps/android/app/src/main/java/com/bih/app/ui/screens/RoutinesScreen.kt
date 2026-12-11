@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -20,10 +22,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun RoutinesScreen(repo: Repository, api: ApiClient) {
     var routines by remember { mutableStateOf<List<Routine>>(emptyList()) }
-    var name by remember { mutableStateOf("") }
-    var stepsText by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var stepsText by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var showAdd by remember { mutableStateOf(false) }
+    var showAdd by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -34,6 +36,8 @@ fun RoutinesScreen(repo: Repository, api: ApiClient) {
     }
 
     LaunchedEffect(Unit) { refresh() }
+
+    BackHandler(enabled = showAdd) { showAdd = false }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         item {
