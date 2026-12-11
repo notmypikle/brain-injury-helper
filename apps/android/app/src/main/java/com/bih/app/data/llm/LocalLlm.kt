@@ -55,6 +55,9 @@ object LocalLlm {
          *  default. */
         val disableThinking: Boolean,
         val note: String,
+        /** Hugging Face LFS sha256. Null means this file is not pinned. */
+        val sha256: String? = null,
+        val fileBytes: Long? = null,
     )
 
     // Qwen3-4B int4 is a public LiteRT-LM file (no sign-in). Its CPU path
@@ -77,6 +80,8 @@ object LocalLlm {
             note = "Best answers. Download is about 2.3 GB, once. " +
                 "On a fast phone a short reply starts in a few seconds, " +
                 "then about 10 words a second. Stays on this phone.",
+            sha256 = "4877b236f09c0b519958612afeb3c6fc6575c7ce56080d0d3a5406150e0ff9ce",
+            fileBytes = 2272935936L,
         ),
         Model(
             id = "lfm3-1.7b",
@@ -90,6 +95,8 @@ object LocalLlm {
             temperature = 0.1,
             disableThinking = false,
             note = "Smaller download. Use this when free memory is low.",
+            sha256 = "8dc4f5dc3c94c25c25f149a7aa0f534ae8f061dd351ca02685216455443f4f49",
+            fileBytes = 888866720L,
         ),
         Model(
             id = "gemma3-1b",
@@ -176,7 +183,20 @@ object LocalLlm {
         return when (status) {
             Status.FAILED -> "Brain: failed to load"
             Status.NOT_DOWNLOADED -> "Brain: not downloaded"
-            else -> "Brain: ready"
+            else -> {
+                val chosen = modelToLoad(context)
+                if (chosen != null &&
+                    BrainPin.isVerifiedMark(
+                        modelFile(context, chosen),
+                        chosen.sha256,
+                        chosen.fileBytes,
+                    )
+                ) {
+                    "Brain: ready · verified"
+                } else {
+                    "Brain: ready"
+                }
+            }
         }
     }
 
@@ -256,6 +276,16 @@ object LocalLlm {
             val appending = resumeFrom > 0 && conn.responseCode == 206
             var done = if (appending) resumeFrom else 0L
             val total = done + conn.contentLengthLong
+            // Hash while the bytes are saved, including any resumed prefix,
+            // so a 2.3 GB file is not read a second time on the UI thread.
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            if (appending) {
+                part.inputStream().use { existing ->
+                    val buf = ByteArray(64 * 1024)
+                    var n: Int
+                    while (existing.read(buf).also { n = it } != -1) digest.update(buf, 0, n)
+                }
+            }
             conn.inputStream.use { input ->
                 java.io.FileOutputStream(part, appending).use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -268,10 +298,19 @@ object LocalLlm {
                             return@withContext Result.failure(Exception("cancelled"))
                         }
                         out.write(buf, 0, read)
+                        digest.update(buf, 0, read)
                         done += read
                         if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
                     }
                 }
+            }
+            val gotHash = BrainPin.hex(digest)
+            if (!BrainPin.matches(gotHash, model.sha256)) {
+                part.delete()
+                BrainPin.clearMark(target)
+                status = Status.FAILED
+                statusDetail = BrainPin.MISMATCH
+                return@withContext Result.failure(Exception("sha256 mismatch"))
             }
             // Integrity check: a truncated file would crash the model loader
             // later — refuse it now and say so. (Bug fix 2026-12-01.)
@@ -302,12 +341,10 @@ object LocalLlm {
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
+            if (model.sha256 != null) BrainPin.markVerified(target, gotHash)
             status = Status.READY
-            // Fingerprint for verification (owner rule: verify every
-            // download). LFM3 is community-hosted, so after the first
-            // download the user can check this SHA-256 and it gets pinned
-            // in a later release (risk S20/I9).
-            statusDetail = "Fingerprint (SHA-256): " + sha256(target).take(16) + "…"
+            statusDetail = if (model.sha256 != null) "Verified." else
+                "Fingerprint (SHA-256): " + gotHash.take(16) + "…"
             Result.success(Unit)
         } catch (e: Exception) {
             status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
@@ -353,8 +390,18 @@ object LocalLlm {
         val fileProblem = ModelGate.message(verdict)
         if (fileProblem != null) {
             if (ModelGate.shouldDelete(verdict)) file.delete()
+            BrainPin.clearMark(file)
             fail(fileProblem)
             return@withContext false
+        }
+        if (model.sha256 != null) {
+            val ok = withContext(Dispatchers.IO) {
+                BrainPin.checkOrDelete(file, model.sha256, model.fileBytes)
+            }
+            if (!ok) {
+                fail(BrainPin.MISMATCH)
+                return@withContext false
+            }
         }
         val deviceProblem = ModelGate.rejectDevice(Build.SUPPORTED_ABIS.toList())
         if (deviceProblem != null) {
@@ -537,13 +584,4 @@ object LocalLlm {
     private fun chunkText(message: Message): String =
         message.contents.contents.mapNotNull { (it as? Content.Text)?.text }.joinToString("")
 
-    private fun sha256(file: File): String {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(64 * 1024)
-            var read: Int
-            while (input.read(buf).also { read = it } != -1) digest.update(buf, 0, read)
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 }

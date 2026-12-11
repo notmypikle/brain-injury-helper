@@ -103,9 +103,10 @@ anything is sent or changed.
     Missing: on-device “who said that” for a recording she chooses.
     Files: new code beside `TalkLoop.kt`. Do not leave the mic on.
 13. **Phone and tablet together.** Not built.
-    Missing: nothing until she asks. Sync would need encryption and a
-    real privacy choice. It conflicts with “nothing leaves the phone”
-    if a server holds the copy.
+    Missing: live sync between two devices. Do not start until she asks.
+    This is separate from Plus backup (Mary, 2026-12-10): that backup is
+    opt-in, off by default, encrypted on the phone first, and the brain
+    file stays on the device. It is not built yet.
     Files: would be new. Do not start in `LocalDb.kt` until she decides.
 
 **Leave off unless she asks, or Android changes:**
