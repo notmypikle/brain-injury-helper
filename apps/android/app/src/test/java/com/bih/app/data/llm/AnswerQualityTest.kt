@@ -9,10 +9,14 @@ import org.junit.Test
 class AnswerQualityTest {
 
     @Test
-    fun promptAsksForStepsAndLimitsTheSafetyLine() {
+    fun promptAllowsAGreetingAndLimitsTheSafetyLine() {
         val prompt = LocalLlm.PERSONA
-        assertTrue(prompt.contains("concrete steps"))
+        assertTrue(prompt.contains("You may say hello."))
+        assertTrue(prompt.contains("Do not invent a task."))
+        assertTrue(prompt.contains("Give only the steps that fit."))
         assertTrue(prompt.contains("severe, sudden, or dangerous"))
+        assertFalse(prompt.contains("No greeting"))
+        assertFalse(prompt.contains("Start with what to do"))
         assertFalse(prompt.contains("You may mention"))
         assertFalse(prompt.contains("suggest talking to a professional"))
         assertFalse(prompt.contains("💙"))
@@ -37,7 +41,7 @@ class AnswerQualityTest {
     fun tidyKeepsTheStepsAndDropsTheClosingFiller() {
         val raw = "Reading can tire your eyes. Rest them. Look at something far away. " +
             "You don't have to do anything wrong. Headache after reading is common. " +
-            "💙 Let me know what's on your mind."
+            "💙 Let me know what's on your mind.<|im_end|>"
         val answer = LocalLlm.tidyAnswer(raw)
         assertTrue(answer.contains("Rest them"))
         assertTrue(answer.contains("far away"))
@@ -45,5 +49,6 @@ class AnswerQualityTest {
         assertFalse(answer.contains("on your mind"))
         assertFalse(answer.contains("anything wrong"))
         assertFalse(answer.contains("💙"))
+        assertFalse(answer.contains("im_end"))
     }
 }

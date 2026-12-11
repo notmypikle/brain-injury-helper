@@ -36,15 +36,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,9 +52,11 @@ import com.bih.app.data.ApiClient
 import com.bih.app.data.ChatMessage
 import com.bih.app.data.KeystoreCipher
 import com.bih.app.data.Repository
+import com.bih.app.data.SettingsStore
+import com.bih.app.data.llm.LocalLlm
 import com.bih.app.data.local.LocalBrain
 import com.bih.app.notifications.ReminderScheduler
-import com.bih.app.ui.CalmPill
+import com.bih.app.ui.CalmChip
 import com.bih.app.voice.TalkLoop
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -134,6 +133,11 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
     val listState = rememberLazyListState()
     val context = LocalContext.current
     ChatState.init(context)
+    val settingsStore = remember { SettingsStore(context) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var showPromptDialog by remember { mutableStateOf(false) }
+    var showLastPrompt by remember { mutableStateOf(settingsStore.showLastPrompt) }
+    var hintSeen by remember { mutableStateOf(settingsStore.talkHintSeen) }
 
     // Greet on a fresh/empty chat so the page never looks blank.
     LaunchedEffect(Unit) {
@@ -580,29 +584,90 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        // Core accessibility need (2026-11-10): one tap out of overload,
-        // always visible at the top of the chat.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CalmPill(
+    Column(Modifier.fillMaxSize()) {
+        // Slim bar. Too much stays one tap away. Everything else is in ⋮.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(start = 16.dp, end = 4.dp),
+        ) {
+            Text(
+                "Ask B.I.H.",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            CalmChip(
                 onClick = {
                     if (talk.phase != TalkLoop.Phase.OFF) {
                         applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.TOO_MUCH))
                     }
                     onOpenCalm()
                 },
-                modifier = Modifier.weight(1f).padding(bottom = 8.dp),
             )
-            // User request (2026-11-11): a way to delete chat messages.
-            IconButton(
-                onClick = { showClearConfirm = true },
-                modifier = Modifier.padding(bottom = 8.dp),
-            ) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Clear chat")
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Clear chat") },
+                        onClick = {
+                            menuOpen = false
+                            showClearConfirm = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (speakReplies) "Read replies aloud: on" else "Read replies aloud: off")
+                        },
+                        onClick = {
+                            speakReplies = !speakReplies
+                            menuOpen = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (talk.phase == TalkLoop.Phase.OFF) "Talk" else "Stop talking")
+                        },
+                        onClick = {
+                            menuOpen = false
+                            if (talk.phase == TalkLoop.Phase.OFF) startTalk()
+                            else applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BUTTON))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (showLastPrompt) "Show the last prompt: on"
+                                else "Show the last prompt: off",
+                            )
+                        },
+                        onClick = {
+                            val next = !showLastPrompt
+                            showLastPrompt = next
+                            settingsStore.showLastPrompt = next
+                            menuOpen = false
+                            if (!next) LocalLlm.clearLastPrompt()
+                            else showPromptDialog = true
+                        },
+                    )
+                }
             }
         }
         if (selectMode) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
                 Text("${selected.size} selected", Modifier.weight(1f))
                 TextButton(onClick = {
                     // Delete chosen messages, keep the rest (order kept).
@@ -641,10 +706,27 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                 },
             )
         }
+        if (showPromptDialog) {
+            AlertDialog(
+                onDismissRequest = { showPromptDialog = false },
+                title = { Text("Last prompt") },
+                text = {
+                    Text(
+                        LocalLlm.lastPrompt.ifBlank {
+                            "Send one message, then open More options and choose this again."
+                        },
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPromptDialog = false }) { Text("Close") }
+                },
+            )
+        }
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(vertical = 8.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(messages.size) { i ->
                 val msg = messages[i]
@@ -692,8 +774,8 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                         tonalElevation = 1.dp,
                         shadowElevation = 1.dp,
                         modifier = Modifier
-                            .widthIn(max = 300.dp)
-                            .padding(vertical = 3.dp)
+                            .widthIn(max = 340.dp)
+                            .padding(vertical = 6.dp)
                             .combinedClickable(
                                 onClick = {
                                     if (selectMode) {
@@ -708,16 +790,23 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                     ) {
                         Text(
                             (if (isSelected) "✔️ " else "") + msg.text,
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             color = fg,
+                            style = MaterialTheme.typography.bodyLarge,
                         )
                     }
                 }
             }
         }
-        notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        notice?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
         if (busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         }
         talk.label?.let { label ->
             val reduceMotion = Settings.Global.getFloat(
@@ -731,7 +820,7 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
                     .heightIn(min = 72.dp)
                     .semantics { contentDescription = if (talk.phase == TalkLoop.Phase.SPEAKING) "$label. Tap to interrupt." else label }
                     .clickable(enabled = talk.phase == TalkLoop.Phase.SPEAKING) {
@@ -756,85 +845,72 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Floating pill composer: mic, text and send in one soft bar.
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                tonalElevation = 3.dp,
-                shadowElevation = 2.dp,
+        if (!hintSeen) {
+            Text(
+                "Hold the mic to start Talk.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 6.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .semantics { contentDescription = "Hint. Hold the mic to start Talk." },
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 8.dp, bottom = 8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics {
+                        contentDescription = "Dictate into the box. Long press to start Talk."
+                    }
+                    .combinedClickable(
                         onClick = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) launchMic()
+                            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        onLongClick = {
+                            if (!hintSeen) {
+                                hintSeen = true
+                                settingsStore.talkHintSeen = true
+                            }
                             if (talk.phase == TalkLoop.Phase.OFF) startTalk()
                             else applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BUTTON))
                         },
-                        modifier = Modifier
-                            .padding(start = 4.dp)
-                            .semantics {
-                                contentDescription = if (talk.phase == TalkLoop.Phase.OFF) {
-                                    "Start a conversation"
-                                } else {
-                                    "Stop the conversation"
-                                }
-                            },
-                    ) {
-                        Text(
-                            if (talk.phase == TalkLoop.Phase.OFF) "Talk" else "Stop",
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .combinedClickable(
-                                onClick = {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context, Manifest.permission.RECORD_AUDIO,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (granted) launchMic()
-                                    else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                },
-                                onLongClick = {
-                                    if (talk.phase == TalkLoop.Phase.OFF) startTalk()
-                                    else applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BUTTON))
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Mic,
-                            contentDescription = "Dictate into the box. Long press to start a conversation.",
-                        )
-                    }
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Type or tap the mic…") },
-                        shape = RoundedCornerShape(28.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
-                    )
-                    FilledIconButton(
-                        onClick = ::send,
-                        enabled = !busy,
-                        modifier = Modifier.padding(end = 6.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send")
-                    }
-                }
-            }
-            IconButton(onClick = { speakReplies = !speakReplies }) {
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
-                    if (speakReplies) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
-                    contentDescription = if (speakReplies) "Mute spoken replies" else "Unmute spoken replies",
+                    Icons.Outlined.Mic,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
+            }
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .heightIn(min = 48.dp),
+                placeholder = { Text("Type here") },
+                minLines = 1,
+                maxLines = 5,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                shape = RoundedCornerShape(24.dp),
+            )
+            FilledIconButton(
+                onClick = ::send,
+                enabled = !busy,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send")
             }
         }
     }

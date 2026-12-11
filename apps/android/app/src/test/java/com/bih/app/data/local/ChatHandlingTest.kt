@@ -25,6 +25,7 @@ class ChatHandlingTest {
             "what is photosynthesis",
             "how do I pace myself on a busy day",
             "hello",
+            "hi",
             "what can you do",
             "thanks",
             "it's all too much",

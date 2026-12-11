@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -32,6 +33,11 @@ class ThemeScreenshots {
         dir.mkdirs()
         compose.waitForIdle()
         save(dir, "chat")
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        save(dir, "chat_menu")
+        compose.activity.onBackPressedDispatcher.onBackPressed()
+        compose.waitForIdle()
         open("Today")
         save(dir, "home")
         open("Routines")

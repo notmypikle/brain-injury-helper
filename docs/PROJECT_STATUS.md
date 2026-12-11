@@ -3,7 +3,23 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
+
+## 💬 v0.5.8 — a hello stays a hello (2026-12-11)
+On Qwen3 4B, typing "hi" came back as "Check your phone. Look for
+messages. Open apps..." The ChatML template in that brain file was
+already wrapping the system turn, and thinking was already switched
+off. The system words were the problem: they said "No greeting. Start
+with what to do. Give concrete steps," so a hello was treated as a
+task. Small talk now gets one or two friendly sentences. A real
+question still gets only the steps that fit it. Notes, reminders, and
+routines are still not copied into the prompt. Qwen3 sampling for a
+reply with thinking off is temperature 0.7, top-p 0.9, top-k 20.
+Ask B.I.H. has a slim bar: the title, a compact green Too much chip,
+and a ⋮ menu. Clear chat, read-aloud, Talk, and Show the last prompt
+live in that menu. The typing row is the mic, one line of text, and
+send. Hold the mic to start Talk. The 988 crisis reply still runs
+before the brain. versionCode 17 / 0.5.8.
 
 ## 🔐 v0.5.7 — the brain file is checked (2026-12-10)
 Qwen3 4B and LFM3 1.7B now have a pinned SHA-256 from Hugging Face
