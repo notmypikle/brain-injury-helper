@@ -1,5 +1,10 @@
 # Implementation Plan — B.I.H.
 
+This is the original phase list. The Android app at v0.5.6 has moved
+past it: chat, Talk, paperwork, and the on-device brain are on the
+phone. SQLCipher is still not in the app. See `docs/PROJECT_STATUS.md`
+for the current picture.
+
 ## Goal
 A private-first AI assistant for a single Android user: memory, routines, reminders, paperwork help, by text and voice.
 
