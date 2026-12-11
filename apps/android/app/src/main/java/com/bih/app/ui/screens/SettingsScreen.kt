@@ -66,8 +66,16 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
         modelStatus = LocalLlm.status
         modelDetail = LocalLlm.statusDetail
         brainLine = LocalLlm.brainStatusLine(context)
+        val suggested = LocalLlm.suggestedModel(memoryInfo.availMem, memoryInfo.lowMemory)
         val present = LocalLlm.MODELS.filter { LocalLlm.modelFile(context, it).exists() }
-        LocalLlm.prefer(present, memoryInfo.availMem, memoryInfo.lowMemory)?.let { chosenModel = it }
+        val running = LocalLlm.prefer(present, memoryInfo.availMem, memoryInfo.lowMemory)
+        // If the phone can run the smarter brain and it is not downloaded
+        // yet, keep that row selected so the download button is for it.
+        chosenModel = if (running != null && LocalLlm.modelFile(context, suggested).exists()) {
+            running
+        } else {
+            suggested
+        }
     }
 
     // Automatic safety check (user request 2026-12-01: "can B.I.H. check
