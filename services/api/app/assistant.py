@@ -19,28 +19,56 @@ from datetime import datetime, timedelta
 
 from . import db, llm
 
+# A command may start with a short polite lead-in. The rest of the
+# message has to be the command. "what to do for a leg cramp" is not
+# a request to list reminders.
+_LEAD = r"(?:please |can you |could you )?"
+
 REMINDER_RE = re.compile(
-    r"\b(?:remind me (?:to|about)|remember to) (.+)$", re.IGNORECASE
+    rf"^{_LEAD}(?:remind me (?:to|about)|remember to) (.+)$", re.IGNORECASE
 )
 NOTE_RE = re.compile(
-    r"\b(?:remember that|note(?: down)?(?: that)?|write down)[:\s]+(.+)$",
+    rf"^{_LEAD}(?:remember that|note down(?: that)?|note that|write down|make a note(?: that)?)[:\s]+(.+)$",
     re.IGNORECASE,
 )
 LIST_DAY_RE = re.compile(
-    r"\b(what'?s on|my reminders|to ?do|what do i need to do|my day)\b",
+    rf"^{_LEAD}(?:"
+    r"what'?s due(?: today| tomorrow)?|"
+    r"what(?:'s| is) due(?: today| tomorrow)?|"
+    r"what(?:'s| is) on(?: (?:today|tomorrow|my day|my list))?|"
+    r"what do i have(?: (?:on )?today)?|"
+    r"what do i need to do(?: today)?|"
+    r"show(?: me)? my reminders|"
+    r"list my reminders|"
+    r"my reminders|"
+    r"what'?s my day|"
+    r"my day"
+    r")\s*[.!?]*$",
     re.IGNORECASE,
 )
 # Folder recall (2026-11-11): "what's in my Legal folder?"
 FOLDER_RE = re.compile(
-    r"\bwhat(?:'?s| is) in (?:my )?(?:the )?(\w[\w -]*?) folder\b", re.IGNORECASE,
-)
-NOTES_LIST_RE = re.compile(
-    r"\b(my notes|read my notes|what did i ask you to remember|what have i saved)\b",
+    rf"^{_LEAD}(?:show me )?what(?:'s| is) in (?:my |the )?(\w[\w -]*?) folder\s*[.!?]*$",
     re.IGNORECASE,
 )
-ROUTINE_RE = re.compile(r"(?:my |the )?(\w[\w -]*?) routine", re.IGNORECASE)
+NOTES_LIST_RE = re.compile(
+    rf"^{_LEAD}(?:show(?: me)? |read )?(?:my notes|read my notes|what did i ask you to remember|what have i saved)\s*[.!?]*$",
+    re.IGNORECASE,
+)
+LIST_ROUTINES_RE = re.compile(
+    rf"^{_LEAD}(?:my routines?|show(?: me)? my routines?|list my routines?|what are my routines)\s*[.!?]*$",
+    re.IGNORECASE,
+)
+ROUTINE_RE = re.compile(
+    rf"^{_LEAD}(?:show(?: me)? |start |walk me through )?(?:my |the )?(\w+(?: \w+){{0,2}}) routine\s*[.!?]*$",
+    re.IGNORECASE,
+)
 WHEN_IS_RE = re.compile(
-    r"\b(?:what time is|when is|when'?s) (?:my |the )?(.+?)\??\s*$",
+    rf"^{_LEAD}(?:what time is|when is|when'?s) (?:my |the )(.+?)\??\s*$",
+    re.IGNORECASE,
+)
+WHEN_IS_BLOCKED = re.compile(
+    r"\b(usually|worse|better|best|tips?|help|should|after|during|before|time|way|do|for|with|about|good|right)\b",
     re.IGNORECASE,
 )
 IN_MINUTES_RE = re.compile(r"\bin (\d+) (minute|hour)s?\b", re.IGNORECASE)
@@ -81,6 +109,7 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
     """Try the local tool-use intents. Returns None when nothing matches,
     so the caller can offer the message to the optional local LLM
     (llm.py) before settling for the fallback."""
+    message = message.strip()
     for handler in (
         _reminder_intent,
         _note_intent,
@@ -197,7 +226,9 @@ def _when_is_intent(message: str, conn: sqlite3.Connection) -> str | None:
     m = WHEN_IS_RE.search(message)
     if not m:
         return None
-    topic = m.group(1).strip().lower()
+    topic = m.group(1).strip().rstrip("?.!").lower()
+    if not topic or WHEN_IS_BLOCKED.search(topic) or len(topic.split()) > 4:
+        return None
     matches = [r for r in db.list_reminders(conn) if topic in r["text"].lower()]
     if matches:
         return f"Your {topic}: {_friendly_due(matches[0]['due_at'])}. I've got it noted. ✅"
@@ -250,12 +281,17 @@ def _friendly_due(due_at: str) -> str:
 # --- Routines ---------------------------------------------------------------
 
 def _routine_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    routines = db.list_routines(conn)
+    if LIST_ROUTINES_RE.search(message):
+        if not routines:
+            return "No routines yet. Make one in the Routines tab and I'll walk you through it."
+        names = ", ".join(r["name"] for r in routines)
+        return f"Your routines: {names}. Say one of them plus \"routine\" to walk through it."
     m = ROUTINE_RE.search(message)
     if not m:
         return None
     name = m.group(1).strip().lower()
-    routines = db.list_routines(conn)
-    if name in ("", "my", "s"):
+    if name == "":
         if not routines:
             return "No routines yet. Make one in the Routines tab and I'll walk you through it."
         names = ", ".join(r["name"] for r in routines)

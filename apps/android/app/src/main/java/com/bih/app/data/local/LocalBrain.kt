@@ -33,12 +33,18 @@ object LocalBrain {
             "(Suicide & Crisis Lifeline). If you can, tell someone near you how " +
             "you're feeling. I'm here with you."
 
-    // The phone's own clock. Not a topic script: the words come from the time.
+    // A command may start with a short polite lead-in. The rest of the
+    // message has to be the command itself. A question that merely
+    // contains "to do", "today", or "note" is not a command.
+    private const val LEAD = """(?:please |can you |could you )?"""
+
+    // The phone's own clock. The whole message is the question.
     private val TIME_RE = Regex(
-        """\bwhat time is it\b""", RegexOption.IGNORE_CASE,
+        "^$LEAD(?:what time is it|what'?s the time)\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
     )
     private val DATE_RE = Regex(
-        """\b(what'?s the date|what day is it|what'?s today)\b""",
+        "^$LEAD(?:what'?s the date|what day is it(?: today)?|what'?s today)\\s*[.!?]*${'$'}",
         RegexOption.IGNORE_CASE,
     )
 
@@ -51,26 +57,52 @@ object LocalBrain {
 
     // --- Intent patterns (ports — same order as assistant.py match_intent) ---
     private val REMINDER_RE = Regex(
-        """\b(?:remind me (?:to|about)|remember to) (.+)${'$'}""", RegexOption.IGNORE_CASE,
-    )
-    private val NOTE_RE = Regex(
-        """\b(?:remember that|note(?: down)?(?: that)?|write down)[:\s]+(.+)${'$'}""",
+        "^$LEAD(?:remind me (?:to|about)|remember to) (.+)${'$'}",
         RegexOption.IGNORE_CASE,
     )
+    private val NOTE_RE = Regex(
+        "^$LEAD(?:remember that|note down(?: that)?|note that|write down|make a note(?: that)?)[:\\s]+(.+)${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    // "to do" used to match any question. Only a whole-message list command.
     private val LIST_DAY_RE = Regex(
-        """\b(what'?s on|my reminders|to ?do|what do i need to do|my day)\b""",
+        "^$LEAD(?:" +
+            "what'?s due(?: today| tomorrow)?|" +
+            "what(?:'s| is) due(?: today| tomorrow)?|" +
+            "what(?:'s| is) on(?: (?:today|tomorrow|my day|my list))?|" +
+            "what do i have(?: (?:on )?today)?|" +
+            "what do i need to do(?: today)?|" +
+            "show(?: me)? my reminders|" +
+            "list my reminders|" +
+            "my reminders|" +
+            "what'?s my day|" +
+            "my day" +
+            ")\\s*[.!?]*${'$'}",
         RegexOption.IGNORE_CASE,
     )
     private val FOLDER_RE = Regex(
-        """\bwhat(?:'?s| is) in (?:my )?(?:the )?(\w[\w -]*?) folder\b""", RegexOption.IGNORE_CASE,
-    )
-    private val NOTES_LIST_RE = Regex(
-        """\b(my notes|read my notes|what did i ask you to remember|what have i saved)\b""",
+        "^$LEAD(?:show me )?what(?:'s| is) in (?:my |the )?(\\w[\\w -]*?) folder\\s*[.!?]*${'$'}",
         RegexOption.IGNORE_CASE,
     )
-    private val ROUTINE_RE = Regex("""(?:my |the )?(\w[\w -]*?) routine""", RegexOption.IGNORE_CASE)
+    private val NOTES_LIST_RE = Regex(
+        "^$LEAD(?:show(?: me)? |read )?(?:my notes|read my notes|what did i ask you to remember|what have i saved)\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val LIST_ROUTINES_RE = Regex(
+        "^$LEAD(?:my routines?|show(?: me)? my routines?|list my routines?|what are my routines)\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ROUTINE_RE = Regex(
+        "^$LEAD(?:show(?: me)? |start |walk me through )?(?:my |the )?(\\w+(?: \\w+){0,2}) routine\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    // "my" or "the" is required, and the topic stays a short name.
     private val WHEN_IS_RE = Regex(
-        """\b(?:what time is|when is|when'?s) (?:my |the )?(.+?)\??\s*${'$'}""",
+        "^$LEAD(?:what time is|when is|when'?s) (?:my |the )(.+?)\\??\\s*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val WHEN_IS_BLOCKED = Regex(
+        """\b(usually|worse|better|best|tips?|help|should|after|during|before|time|way|do|for|with|about|good|right)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val IN_MINUTES_RE = Regex("""\bin (\d+) (minute|hour)s?\b""", RegexOption.IGNORE_CASE)
@@ -83,10 +115,11 @@ object LocalBrain {
      *  own reminders, notes, and routines, plus the phone's clock. Returns
      *  null for everything else so chat can ask the on-device model. */
     fun respond(db: LocalDb, message: String): BrainReply? {
-        if (CRISIS_RE.containsMatchIn(message)) {
+        val text = message.trim()
+        if (CRISIS_RE.containsMatchIn(text)) {
             return BrainReply(CRISIS_REPLY, isSafety = true)
         }
-        return matchIntent(db, message)?.let { BrainReply(it) }
+        return matchIntent(db, text)?.let { BrainReply(it) }
     }
 
     private fun matchIntent(db: LocalDb, message: String): String? {
@@ -223,7 +256,9 @@ object LocalBrain {
 
     private fun whenIsIntent(db: LocalDb, message: String): String? {
         val m = WHEN_IS_RE.find(message) ?: return null
-        val topic = m.groupValues[1].trim().lowercase()
+        val topic = m.groupValues[1].trim().trimEnd('?', '.', '!').lowercase()
+        if (topic.isEmpty() || WHEN_IS_BLOCKED.containsMatchIn(topic)) return null
+        if (topic.split(Regex("""\s+""")).size > 4) return null
         val match = db.listReminders().firstOrNull { topic in it.text.lowercase() }
         if (match != null) {
             return "Your $topic: ${friendlyDue(match.due_at)}. I've got it noted. ✅"
@@ -260,10 +295,17 @@ object LocalBrain {
     // --- Routines --------------------------------------------------------------
 
     private fun routineIntent(db: LocalDb, message: String): String? {
+        val routines = db.listRoutines()
+        if (LIST_ROUTINES_RE.containsMatchIn(message)) {
+            if (routines.isEmpty()) {
+                return "No routines yet. Make one in the Routines tab and I'll walk you through it."
+            }
+            val names = routines.joinToString(", ") { it.name }
+            return "Your routines: $names. Say one of them plus \"routine\" to walk through it."
+        }
         val m = ROUTINE_RE.find(message) ?: return null
         val name = m.groupValues[1].trim().lowercase()
-        val routines = db.listRoutines()
-        if (name.isEmpty() || name == "my" || name == "s") {
+        if (name.isEmpty()) {
             if (routines.isEmpty()) {
                 return "No routines yet. Make one in the Routines tab and I'll walk you through it."
             }

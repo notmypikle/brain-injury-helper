@@ -104,6 +104,17 @@ def test_remind_me_to_stretch_still_asks_when(client):
     assert client.get("/reminders").json() == []
 
 
+def test_leg_cramp_tips_are_not_the_reminder_list(client):
+    reply = chat(client, "can you give me a few tips on what to do for a leg cramp")
+    assert "Nothing due" not in reply
+    assert "Download my brain" in reply
+
+
+def test_laundry_tips_are_not_the_reminder_list(client):
+    reply = chat(client, "I need to do laundry, any tips?")
+    assert "Nothing due" not in reply
+
+
 def test_fallback_helps_without_echoing(client):
     reply = chat(client, "flibberty gibbet")
     assert "Download my brain" in reply

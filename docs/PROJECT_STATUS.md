@@ -5,6 +5,14 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-11
 
+## 📋 v0.5.9 — a tip question is not a to-do list (2026-12-11)
+"can you give me a few tips on what to do for a leg cramp" was answered
+"Nothing due right now." The today-list rule matched the words "to do"
+inside the question, before the brain saw it. A command now has to be
+the whole message: "what's due", "show my reminders", "remind me to …".
+A question that only contains those words goes to the brain. The 988
+check still runs first. versionCode 18 / 0.5.9.
+
 ## 💬 v0.5.8 — a hello stays a hello (2026-12-11)
 On Qwen3 4B, typing "hi" came back as "Check your phone. Look for
 messages. Open apps..." The ChatML template in that brain file was
