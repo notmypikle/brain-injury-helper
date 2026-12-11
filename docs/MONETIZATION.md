@@ -14,7 +14,7 @@ monetization must never exploit the user. Ethical pricing is the brand.*
 | Tier | Price | What you get |
 |---|---|---|
 | **Free** | $0 | Chat (text + voice), notes, reminders, routines, crisis support, local storage |
-| **Plus** | $4.99/mo or $49/yr | Smarter AI (better model), paperwork helper, encrypted cloud backup, unlimited history export |
+| **Plus** | $4.99/mo or $49/yr | Still a draft. Paperwork is already free and on the phone. The smarter brain (Qwen3 4B) is already a free download. Encrypted cloud backup is listed here but conflicts with “no cloud brain / no data collected” — Mary decides. Unlimited history export is not a separate paid switch today |
 | **Caregiver** | $9.99/mo | Plus features + shared view for a family member/caregiver (with the user's explicit consent), appointment coordination |
 
 ## WHY THIS WORKS
@@ -26,11 +26,17 @@ monetization must never exploit the user. Ethical pricing is the brand.*
 - **Rehab clinics & occupational therapists**: license B.I.H. as a take-home support tool ($/seat/month). Pilot with 2–3 clinics before building dashboards.
 - **Grant funding**: brain-injury nonprofits and health-innovation grants fund assistive tech. Apply once MVP is live with real users.
 
+## Open for Mary
+
+Plus still names **encrypted cloud backup**. That fights the promise
+that nothing is collected and the brain stays on the phone. Prices
+above are unchanged. Mary decides whether backup stays, moves off the
+list, or becomes a separate opt-in with its own warning.
+
 ## COST SIDE
-- AI cost is now $0 on-device: the local Ollama bridge (2026-11-30) runs
-  free models on the user's own phone — no provider bill, ever. Cloud
-  models stay opt-in-only; if a Plus tier ever uses a bigger cloud model,
-  use the per-message cost model (companion project's cost-modeling doc).
+- AI cost is $0 on the phone: LiteRT-LM runs Qwen3 4B or LFM3 1.7B
+  from a file she downloads once. No provider bill. A Plus cloud model
+  would break the no-cloud promise — do not add one unless Mary asks.
 - Voice is free: on-device STT/TTS (see docs/VOICE_AND_PRODUCTION.md).
 - Target: Free user ≈ $0/mo on-device; Plus revenue funds development.
 

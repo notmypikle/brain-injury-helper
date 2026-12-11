@@ -3,9 +3,9 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-11
+Last updated: 2026-12-10
 
-## 🎙️ v0.5.6 — Talk mode (2026-12-11)
+## 🎙️ v0.5.6 — Talk mode (2026-12-10)
 Hands-free conversation on Ask B.I.H. The old mic only filled the text box
 and waited, on purpose (review the words before send). A wake word was
 never built, because an always-on mic fights the privacy model. Talk is a
@@ -13,8 +13,11 @@ button she turns on: listen, answer through the same chat, speak, listen
 again. The mic stays off while she is being spoken to. Silence of about
 12 seconds, "stop" / "goodbye" / "that's all", Stop, Too much, or leaving
 the app ends it. versionCode 15 / 0.5.6.
+What is still missing for the J.A.R.V.I.S. vision, in a suggested order,
+with the files each step would touch:
+[What's left to build](JARVIS_VISION.md#whats-left-to-build).
 
-## 🐛 v0.5.5 — chat no longer answers from topic scripts (2026-12-11)
+## 🐛 v0.5.5 — chat no longer answers from topic scripts (2026-12-10)
 "show me a foot stretch" was matching one hard-coded stretching script
 (neck, shoulders, back, legs) before the on-device model ever saw the
 question. The same pattern covered pacing, "too much", weather, news,
@@ -158,8 +161,9 @@ Three owner decisions in one batch:
 - **Ghost Mode answers more** (user report: everything said "no quick
   answer"): Wikipedia fallback (nonprofit, no account) when DuckDuckGo
   instant answers have nothing.
-versionCode 9 / 0.5.0. Pending: user installs, enables the lock, runs
-"Download my brain", sends the fingerprint for pinning, retries searches.
+versionCode 9 / 0.5.0. There is no versionCode 8. The log goes from
+7 (0.4.0) to 9 (0.5.0). The fingerprint is shown after download. It is
+not pinned yet (risk S20).
 
 ## 👻 v0.4.0 — GHOST MODE: private web search (2026-12-04)
 USER REQUEST (longstanding): "I want bih to be able to access the
@@ -412,7 +416,7 @@ phone's main.py (fixed via git reset --hard origin/main).
 | Phase 1 — chat, notes, reminders, routines | ✅ Done | 50+ tests passing |
 | Phase 2 — Android app | ✅ On device | All screens, voice, notifications, autofill; running on the user's phone since 2026-11-10 |
 | Phase 3 — voice, paperwork, export | ✅ Done | Voice (mic + TTS), paperwork wizard + checklists + export all on device |
-| Phase 4 — encryption at rest, export/delete, local LLM | 🔶 Partial | `GET /export` + `DELETE /data` done; **local LLM bridge done 2026-11-30** (opt-in Ollama, PR #35); encryption at rest (SQLCipher/app lock) still pending |
+| Phase 4 — encryption at rest, export/delete, local LLM | 🔶 Partial | Export and delete exist on the helper. The on-device brain shipped (Qwen3 4B / LFM3 1.7B). App lock shipped in v0.5.0. SQLCipher is still not in the app |
 | Security hardening | ✅ Round 2 done | Lock-screen redaction, cleartext lockdown, keyless-server warning (PR #34, 2026-11-30) |
 | Calm mode ("Too much" button) | ✅ On device | v0.1.4 installed 2026-11-11; user verified the Calm screen: "perfect" |
 
@@ -613,23 +617,24 @@ OFF (risk S16 — real-world cast/mirroring abuse exists; cast features
 stay off unless explicitly requested).
 
 ## Where we left off / next steps (in order)
+
+The living list of what is not built yet is
+[What's left to build](JARVIS_VISION.md#whats-left-to-build).
+The numbered items below are older session notes.
 1. ✅ DONE 2026-11-10: app installed on the user's phone, API running in
    Termux, auto-start on boot working, chat + voice verified end-to-end.
-2. **On-device feature tests** (user, at their own pace): autofill service
-   (Settings → System → Autofill service → B.I.H.), screen-fill service
-   (Settings → Accessibility → B.I.H.; Android 13+ restricted settings —
-   risk I7), reminder notifications, Forms wizard, **calm mode** (v0.1.4:
-   "Too much" button on Chat/Today, and saying "it's too much" to the
-   assistant).
+2. **On-device feature tests** (Mary, at her own pace): autofill,
+   screen-fill, reminder notifications, Paperwork, the **Too much**
+   button (it opens the calm steps). Saying “it’s too much” in chat is
+   not a script anymore (removed v0.5.5). It goes to the on-device brain.
 3. ✅ DONE 2026-11-10: PR #19 (calm mode) merged, v0.1.4 published to the
    `apk` branch (CI run 42926370246).
 4. **Overstimulation support** (user's core need, 2026-11-10): ✅ "too
    much" calm-mode button DONE (PR #19 merged, v0.1.4; on-device test
    pending). Later: who-said-what / focus-one-voice.
-5. **On-device AI chat, part 2** (user-approved interest, 2026-11-10):
-   part 1 DONE — local assistant with real intents (app/assistant.py).
-   Part 2: layer Gemini Nano/LiteRT free-form conversation on top, with
-   the assistant module as the tool-use/fallback layer.
+5. ✅ **On-device AI chat** (v0.5.5–0.5.6). Gemini Nano was rejected
+   on 2026-12-01. The brain is Qwen3 4B or LFM3 1.7B on the phone.
+   Actions still run before the model. Talk is the hands-free loop.
 6. **E-signature follow-up:** stamp the drawn signature into exported
    documents when PDF export is added (Phase 4).
 7. Then Phase 3 beta items in VOICE_AND_PRODUCTION.md.

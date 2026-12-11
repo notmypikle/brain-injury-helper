@@ -2,10 +2,12 @@
 
 ## Principles
 1. Local-first storage
-2. Explicit consent before any cloud LLM use — the optional AI brain
-   (added 2026-11-30) is a LOCAL model (Ollama) running on the user's own
-   device, off by default; no chat text leaves the device, ever, unless
-   the user deliberately points BIH_LLM_URL somewhere else
+2. The brain is a file on the phone (LiteRT-LM: Qwen3 4B or LFM3 1.7B).
+   Chat text is not sent to a cloud model. Ghost Mode is the exception:
+   it is off until she turns it on, and a search is sent only after she
+   says yes, with personal details stripped. The old helper can still
+   point `BIH_LLM_URL` at a model server; that is optional and not how
+   the app answers today
 3. Encryption in transit and at rest
 4. Least-privilege Android permissions, requested only when needed
 5. User can export, delete, and wipe all data
