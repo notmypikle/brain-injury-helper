@@ -14,7 +14,7 @@ monetization must never exploit the user. Ethical pricing is the brand.*
 | Tier | Price | What you get |
 |---|---|---|
 | **Free** | $0 | Chat (text + voice), notes, reminders, routines, crisis support, local storage |
-| **Plus** | $4.99/mo or $49/yr | Still a draft. Paperwork is already free and on the phone. The smarter brain (Qwen3 4B) is already a free download. Encrypted cloud backup is listed here but conflicts with “no cloud brain / no data collected” — Mary decides. Unlimited history export is not a separate paid switch today |
+| **Plus** | $4.99/mo or $49/yr | Optional encrypted backup for phones with less storage (Mary, 2026-12-10). Off until the person turns it on. Encrypted on the phone before upload. The AI brain file always stays on the device. Paperwork and the Qwen3 / LFM3 download stay free |
 | **Caregiver** | $9.99/mo | Plus features + shared view for a family member/caregiver (with the user's explicit consent), appointment coordination |
 
 ## WHY THIS WORKS
@@ -26,12 +26,12 @@ monetization must never exploit the user. Ethical pricing is the brand.*
 - **Rehab clinics & occupational therapists**: license B.I.H. as a take-home support tool ($/seat/month). Pilot with 2–3 clinics before building dashboards.
 - **Grant funding**: brain-injury nonprofits and health-innovation grants fund assistive tech. Apply once MVP is live with real users.
 
-## Open for Mary
+## Plus backup (Mary, 2026-12-10)
 
-Plus still names **encrypted cloud backup**. That fights the promise
-that nothing is collected and the brain stays on the phone. Prices
-above are unchanged. Mary decides whether backup stays, moves off the
-list, or becomes a separate opt-in with its own warning.
+Plus may offer an encrypted cloud backup for people whose phones have
+less storage. It is opt-in and off by default. The phone encrypts the
+copy before upload. The AI brain always stays on the device. It is not
+built yet. Prices above are unchanged.
 
 ## COST SIDE
 - AI cost is $0 on the phone: LiteRT-LM runs Qwen3 4B or LFM3 1.7B

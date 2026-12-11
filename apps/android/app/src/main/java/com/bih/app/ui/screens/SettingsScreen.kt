@@ -122,7 +122,7 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                         brainLine,
                         style = MaterialTheme.typography.titleMedium,
                         color = when (brainLine) {
-                            "Brain: ready" -> MaterialTheme.colorScheme.primary
+                            "Brain: ready", "Brain: ready · verified" -> MaterialTheme.colorScheme.primary
                             "Brain: failed to load" -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurface
                         },

@@ -60,8 +60,11 @@ routines, calm AND forms all work.
      we must complete the accessibility declaration with a demo video.
    - Exact alarms, boot receiver, notifications: declared in manifest.
 4. **Privacy:** privacy policy URL (publish `docs/PRIVACY_AND_SAFETY.md`
-   via GitHub Pages), Play **Data safety** form — the honest answer is
-   "no data leaves the device," our best selling point.
+   via GitHub Pages), Play **Data safety** form. Today no chat is sent
+   to a cloud model, and Android backup is off. When Plus backup is
+   built (Mary, 2026-12-10), the form must say that an optional,
+   off-by-default backup exists, that it is encrypted on the phone
+   first, and that the brain file is never included.
 5. **Content rating** questionnaire (IARC) + target-audience declaration.
 6. **Store listing:** name, short/full description (lead with the
    brain-injury mission + privacy), icon, feature graphic, 2+
@@ -86,8 +89,9 @@ the people who need this most.
 ## What stays true the whole way
 
 - **Privacy is the product.** On-device everything, no accounts, no
-  analytics without opt-in. The Data safety form should read "no data
-  collected" — almost no competitor can say that.
+  analytics without opt-in. The brain stays on the phone. A future Plus
+  backup is opt-in, off by default, and encrypted before upload
+  (Mary, 2026-12-10). The Data safety form must match that when it ships.
 - **Crisis detection and calm mode are sacred.** Any port keeps them
   first-in-line, with tests proving it.
 - **J.A.R.V.I.S. is the north star** (docs/JARVIS_VISION.md): voice-first,

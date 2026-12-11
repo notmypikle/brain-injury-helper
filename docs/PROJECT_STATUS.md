@@ -5,6 +5,17 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-10
 
+## 🔐 v0.5.7 — the brain file is checked (2026-12-10)
+Qwen3 4B and LFM3 1.7B now have a pinned SHA-256 from Hugging Face
+(the LFS hash of each file). The download adds those bytes up while it
+saves them, so the screen does not freeze on a 2.3 GB file. If the
+hash does not match, the file is removed and chat says: "The brain
+download didn't check out, so I removed it. Please try Download my
+brain again." When the check passes, Settings says **Brain: ready ·
+verified**. A later open uses a small side note plus the file length,
+and reads the whole file again only if that note is missing. Gemma
+downloads are still not pinned. versionCode 16 / 0.5.7.
+
 ## 🎙️ v0.5.6 — Talk mode (2026-12-10)
 Hands-free conversation on Ask B.I.H. The old mic only filled the text box
 and waited, on purpose (review the words before send). A wake word was

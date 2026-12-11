@@ -26,6 +26,7 @@ Status: ✅ resolved · 🛡️ mitigated · 📋 planned · 👁️ monitored
 | S2 | (e.g. unencrypted traffic or storage) | | | |
 | S3 | (e.g. secrets in code/logs, dependency vulnerabilities) | | | |
 | S4 | (e.g. injection: SQL, prompt, XSS) | | | |
+| S5 | Downloaded or bundled files (models, updates, packs) verified by pinned SHA-256 before use | | | |
 
 ## 3. INSTALLATION ISSUES
 *Ways setup can fail for a new user or machine.*
