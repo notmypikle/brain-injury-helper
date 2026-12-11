@@ -14,8 +14,8 @@ android {
         minSdk = 26
         // API 36 is required for new Google Play apps.
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.5.4"
+        versionCode = 15
+        versionName = "0.5.6"
     }
 
     val uploadStore = System.getenv("BIH_UPLOAD_STORE_FILE")
@@ -60,6 +60,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Point at the config above (committed keystore, or BIH_DEBUG_*).
+            // Without this, AGP can keep the machine's throwaway debug key.
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             if (!uploadStore.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("upload")

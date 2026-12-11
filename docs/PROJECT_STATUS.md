@@ -3,7 +3,47 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
+
+## 🎙️ v0.5.6 — Talk mode (2026-12-11)
+Hands-free conversation on Ask B.I.H. The old mic only filled the text box
+and waited, on purpose (review the words before send). A wake word was
+never built, because an always-on mic fights the privacy model. Talk is a
+button she turns on: listen, answer through the same chat, speak, listen
+again. The mic stays off while she is being spoken to. Silence of about
+12 seconds, "stop" / "goodbye" / "that's all", Stop, Too much, or leaving
+the app ends it. versionCode 15 / 0.5.6.
+
+## 🐛 v0.5.5 — chat no longer answers from topic scripts (2026-12-11)
+"show me a foot stretch" was matching one hard-coded stretching script
+(neck, shoulders, back, legs) before the on-device model ever saw the
+question. The same pattern covered pacing, "too much", weather, news,
+hello, thanks, and "what can you do". Those scripts are gone. A question
+is answered by the on-device model from the words the person typed. With
+no model file, every open question gets one line: open Settings and tap
+"Download my brain". Chat still sets reminders, saves and reads notes,
+lists the day, walks through a saved routine, tells the phone's time and
+date, and shows the 988 crisis message. The Too much button still walks
+its own calm steps when tapped. No new network call.
+On v0.5.4 a finished download still got the stretch script, because that
+script ran before the model. The download is the file
+`files/models/lfm3-1.7b.litertlm`. Chat looks for that file on every
+question, so no restart is required. Settings now says "Brain: ready",
+"Brain: not downloaded", or "Brain: failed to load". A file that is there
+but is not a usable brain counts as failed, not ready.
+Answer quality: the prompt now asks for concrete steps and a doctor line
+only when symptoms sound severe. The on-screen greeting is not sent back
+to the model. Sampling stays at temperature 0.1 and top-k 50; top-p is 1.0
+and the repetition penalty is off. Replies stop at 180 tokens.
+Phones with about 3 GB free are offered Qwen3 4B (about 2.3 GB, public
+download, CPU on the same LiteRT-LM 0.18.1). LFM3 1.7B stays for tight
+memory. Settings shows both sizes and lets her pick. Gemma 3n E4B
+(about 4.9 GB, sign-in required) and Llama 3.2 3B (license sign-in)
+were left out.
+versionCode 14 / 0.5.5. The CI log that said a missing BIH_DEBUG_KEYSTORE
+means a fresh debug key was wrong: debug builds use the committed
+debug.keystore unless that secret is set. The workflow message now says so,
+and the debug build type is pinned to that signing config.
 
 ## 🌙 v0.5.4 — Evening Calm (2026-12-10)
 Visual refresh only. Evening Calm is the default: warm charcoal

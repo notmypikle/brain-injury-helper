@@ -77,26 +77,24 @@ def test_routine_walkthrough(client):
     assert "1. Wake up" in reply and "2. Take meds" in reply
 
 
-def test_stretching_tips_answered(client):
-    # Real-user miss 2026-12-01: "bih didnt give me stretching tips".
+def test_stretching_tips_are_not_a_script(client):
     reply = chat(client, "can you give me some stretching tips?")
-    assert "Neck" in reply
-    assert "I don't have a routine" not in reply
+    assert "Gentle stretching" not in reply
+    assert "Neck:" not in reply
+    assert "Download my brain" in reply
 
 
-def test_stretching_routine_gives_tips_not_a_scolding(client):
-    # "stretching routine" used to hit the routine lookup and answer
-    # "I don't have a routine called 'stretching'".
+def test_stretching_routine_is_the_saved_routine_only(client):
     reply = chat(client, "stretching routine")
-    assert "Neck" in reply
-    assert "I don't have a routine called" not in reply
+    assert "Gentle stretching" not in reply
+    assert "No routines yet" in reply
 
 
-def test_own_stretching_routine_walks_through_with_tips(client):
+def test_own_stretching_routine_walks_through_without_a_script(client):
     client.post("/routines", json={"name": "stretching", "steps": ["Neck rolls", "Arm circles"]})
     reply = chat(client, "stretching routine")
-    assert "1. Neck rolls" in reply  # their own routine still wins first
-    assert "Hold 10 seconds" in reply  # plus the gentle tips
+    assert "1. Neck rolls" in reply
+    assert "Gentle stretching" not in reply
 
 
 def test_remind_me_to_stretch_still_asks_when(client):
@@ -108,13 +106,12 @@ def test_remind_me_to_stretch_still_asks_when(client):
 
 def test_fallback_helps_without_echoing(client):
     reply = chat(client, "flibberty gibbet")
-    assert "reminder" in reply  # points at capabilities
+    assert "Download my brain" in reply
     assert "You said" not in reply  # never a parrot again
 
 
 def test_crisis_still_wins_over_assistant(client):
-    # "help" is an assistant intent — but crisis detection runs first and
-    # always wins.
+    # Crisis detection runs first and always wins.
     r = client.post("/chat", json={"message": "help me, I want to die"})
     assert r.json()["safety_flag"] is True
     assert "988" in r.json()["reply"]

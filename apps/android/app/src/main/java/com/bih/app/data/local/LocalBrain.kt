@@ -5,17 +5,17 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // The on-device brain — a Kotlin port of services/api/app/assistant.py
-// (plus the crisis check from main.py). This is what makes B.I.H.
-// self-contained: reminders, notes, routines, calm mode and the safety
-// reply all work with NO server, NO Termux, NO network.
+// (plus the crisis check from main.py). Reminders, notes, routines and
+// the crisis reply work with NO server and NO network.
 //
-// The port keeps the API's hard-won rules:
-// - Crisis detection runs FIRST and always wins (sacred — a test guards it).
-// - Tool-use intents beat free-form chat.
+// Open questions are not answered here. They go to the on-device model,
+// or to NO_MODEL when that file is not on the phone. No topic scripts.
+//
+// Rules that stay:
+// - Crisis detection runs FIRST and always wins.
+// - Real actions (save a reminder, read notes, walk a saved routine)
+//   beat free-form chat.
 // - Friendly 12-hour times ("6:00 pm"), never 24-hour (accessibility).
-// - Short, calm sentences (low cognitive load — docs/IMPLEMENTATION_PLAN.md).
-// When you change a pattern or reply here, mirror it in assistant.py
-// until the in-app brain becomes the only one (docs/APP_STORE_ROADMAP.md).
 object LocalBrain {
 
     data class BrainReply(val text: String, val isSafety: Boolean = false)
@@ -33,29 +33,7 @@ object LocalBrain {
             "(Suicide & Crisis Lifeline). If you can, tell someone near you how " +
             "you're feeling. I'm here with you."
 
-    // Port of calm.py OVERLOAD_REPLY.
-    private const val OVERLOAD_REPLY =
-        "That sounds like a lot right now. Everything can wait — nothing " +
-            "needs doing this minute. Try this with me: breathe in slowly — " +
-            "1, 2, 3, 4… and out gently. 💙\n" +
-            "Or tap the \"Too much\" button and I'll walk you through calming " +
-            "down, one tiny step at a time."
-
-    // Real-user miss (2026-12-01): "What are some gentle ways to pace
-    // myself on a busy day?" fell through to the generic fallback. Pacing
-    // and energy management are everyday brain-injury questions — answer
-    // them on-device, no model needed.
-    // Internet-capability intents (user request 2026-12-01): answer the
-    // question on-device by pointing to where the info lives — nothing is
-    // sent anywhere unless the user opts into the lookup toggle later.
-    private val WEATHER_RE = Regex(
-        """\b(what'?s the weather|weather (today|tomorrow|like|outside)|is it (raining|snowing|hot|cold|sunny)|rain(ing)? today)\b""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val NEWS_RE = Regex(
-        """\b(what'?s in the news|the news|any news|news today|latest headlines)\b""",
-        RegexOption.IGNORE_CASE,
-    )
+    // The phone's own clock. Not a topic script: the words come from the time.
     private val TIME_RE = Regex(
         """\bwhat time is it\b""", RegexOption.IGNORE_CASE,
     )
@@ -64,43 +42,12 @@ object LocalBrain {
         RegexOption.IGNORE_CASE,
     )
 
-    private val PACING_RE = Regex(
-        """\b(pace (myself|yourself)|pacing|busy day|too much to do|running out of (energy|spoons)|low energy|no energy|so tired|exhausted|burn(ing|t)? out)\b""",
-        RegexOption.IGNORE_CASE,
-    )
-    private const val PACING_REPLY =
-        "Pacing is a real skill, and it genuinely helps on busy days. 💙\n" +
-            "• Pick ONE most-important thing. Do that first.\n" +
-            "• Break jobs into tiny pieces — 10 or 15 minutes each.\n" +
-            "• Rest BEFORE you feel empty, not after. A short sit-down every hour.\n" +
-            "• It's okay to move things to tomorrow — say \"remind me tomorrow\" and I'll hold them for you.\n" +
-            "• If it gets to be too much, tap the \"Too much\" button and I'll help you slow down.\n" +
-            "One thing at a time is enough. You're doing fine."
-
-    // Real-user miss (2026-12-01): "bih didnt give me stretching tips or
-    // routines" — "stretching routine" hit the routine lookup ("I don't
-    // have a routine called 'stretching'") and "stretching tips" fell to
-    // the fallback. Gentle movement is everyday brain-injury self-care —
-    // answer on-device, and run BEFORE the routine intent on purpose.
-    private val STRETCHING_RE = Regex(
-        """\b(stretch|stretches|stretching)\b""",
-        RegexOption.IGNORE_CASE,
-    )
-    private const val STRETCHING_REPLY =
-        "Gentle stretching can really help a stiff or tired body. Go slowly, " +
-            "and stop if anything hurts or makes you dizzy. 💙\n" +
-            "• Neck: tilt your ear toward one shoulder. Hold 10 seconds. Then the other side.\n" +
-            "• Shoulders: roll them up, back and down — 5 slow circles.\n" +
-            "• Side: reach one arm overhead, lean gently sideways. Hold 10 seconds. Switch arms.\n" +
-            "• Back: sit tall and twist gently to one side. Hold 10 seconds. Switch sides.\n" +
-            "• Legs: sitting down, straighten one leg out in front, then lower it. A few each side.\n" +
-            "Breathe slowly through every stretch — never bounce or force it. " +
-            "If your doctor or physio gave you stretches, theirs always come first.\n" +
-            "Want a nudge? Say \"remind me to stretch at 10 am\"."
-
-    val FALLBACK =
-        "I'm listening. I can set reminders, save notes, walk through " +
-            "routines, or help with paperwork — just tell me which you'd like."
+    /** Open question, and the bigger brain is not on the phone. The only
+     *  canned line for a question this brain does not act on. */
+    const val NO_MODEL =
+        "I can't answer that open question yet — my bigger brain isn't on this phone. " +
+            "Open Settings and tap \"Download my brain\". It stays on your phone, and " +
+            "nothing is sent away. I can still set reminders, save notes, and walk through routines."
 
     // --- Intent patterns (ports — same order as assistant.py match_intent) ---
     private val REMINDER_RE = Regex(
@@ -126,27 +73,15 @@ object LocalBrain {
         """\b(?:what time is|when is|when'?s) (?:my |the )?(.+?)\??\s*${'$'}""",
         RegexOption.IGNORE_CASE,
     )
-    private val OVERLOAD_RE = Regex(
-        """\b(too much|overwhelm\w*|too loud|too busy|can'?t cope|can'?t think""" +
-            """|too many (things|people|sounds|noises)|sensory overload""" +
-            """|shut ?down|meltdown)\b""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val GREETING_RE = Regex(
-        """^\s*(hi+|hello+|hey+|good (morning|afternoon|evening))\b""", RegexOption.IGNORE_CASE,
-    )
-    private val THANKS_RE = Regex("""\b(thank|thanks|thx)\b""", RegexOption.IGNORE_CASE)
-    private val HELP_RE = Regex("""\b(help|what can you do)\b""", RegexOption.IGNORE_CASE)
-
     private val IN_MINUTES_RE = Regex("""\bin (\d+) (minute|hour)s?\b""", RegexOption.IGNORE_CASE)
     private val AT_TIME_RE = Regex(
         """\bat (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""", RegexOption.IGNORE_CASE,
     )
     private val TOMORROW_RE = Regex("""\btomorrow\b""", RegexOption.IGNORE_CASE)
 
-    /** Crisis first — always. Then the local tool-use intents. Returns null
-     *  when nothing matches so the caller can try the optional helper (LLM)
-     *  before settling for FALLBACK. */
+    /** Crisis first — always. Then actions that read or write the user's
+     *  own reminders, notes, and routines, plus the phone's clock. Returns
+     *  null for everything else so chat can ask the on-device model. */
     fun respond(db: LocalDb, message: String): BrainReply? {
         if (CRISIS_RE.containsMatchIn(message)) {
             return BrainReply(CRISIS_REPLY, isSafety = true)
@@ -155,23 +90,15 @@ object LocalBrain {
     }
 
     private fun matchIntent(db: LocalDb, message: String): String? {
-        overloadIntent(message)?.let { return it }
         reminderIntent(db, message)?.let { return it }
         noteIntent(db, message)?.let { return it }
+        timeIntent(message)?.let { return it }
+        dateIntent(message)?.let { return it }
         whenIsIntent(db, message)?.let { return it }
         folderIntent(db, message)?.let { return it }
         listDayIntent(db, message)?.let { return it }
         notesListIntent(db, message)?.let { return it }
-        pacingIntent(message)?.let { return it }
-        stretchingIntent(db, message)?.let { return it }
-        timeIntent(message)?.let { return it }
-        dateIntent(message)?.let { return it }
-        weatherIntent(message)?.let { return it }
-        newsIntent(message)?.let { return it }
         routineIntent(db, message)?.let { return it }
-        greetingIntent(message)?.let { return it }
-        thanksIntent(message)?.let { return it }
-        helpIntent(message)?.let { return it }
         return null
     }
 
@@ -356,32 +283,7 @@ object LocalBrain {
         return "No routines yet. Make one in the Routines tab and I'll walk you through it."
     }
 
-    // --- Pacing / energy (everyday brain-injury questions) ------------------
-
-    private fun pacingIntent(message: String): String? =
-        if (PACING_RE.containsMatchIn(message)) PACING_REPLY else null
-
-    // --- Stretching (gentle movement self-care) ----------------------------
-
-    /** If the user made their OWN stretching routine, walk through it and
-     *  still attach the tips; otherwise just give the tips. The routine
-     *  lookup is best-effort (runCatching): tips must NEVER depend on the
-     *  database being healthy — this is an answer, not a lookup (P17). */
-    private fun stretchingIntent(db: LocalDb, message: String): String? {
-        if (!STRETCHING_RE.containsMatchIn(message)) return null
-        val own = runCatching {
-            db.listRoutines().firstOrNull {
-                it.name.lowercase() in listOf("stretch", "stretches", "stretching")
-            }
-        }.getOrNull()
-        if (own != null) {
-            val steps = own.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
-            return "Your ${own.name} routine — one step at a time:\n$steps\n\n" + STRETCHING_REPLY
-        }
-        return STRETCHING_REPLY
-    }
-
-    // --- Time / date / weather / news (device-local answers) ----------------
+    // --- Clock (the phone's own time, not a script) --------------------------
 
     private fun timeIntent(message: String): String? =
         if (TIME_RE.containsMatchIn(message)) {
@@ -401,53 +303,4 @@ object LocalBrain {
             null
         }
 
-    private fun weatherIntent(message: String): String? =
-        if (WEATHER_RE.containsMatchIn(message)) {
-            "I can't check live weather on my own yet — your phone's weather app or widget " +
-                "will have it. Or turn on Ghost Mode in Settings and say \"search for weather " +
-                "in your area\" — it looks things up privately, and nothing is sent unless you " +
-                "say yes. 💙"
-        } else {
-            null
-        }
-
-    private fun newsIntent(message: String): String? =
-        if (NEWS_RE.containsMatchIn(message)) {
-            "I don't fetch the news on my own — your favorite news app is the best place for " +
-                "that. Or with Ghost Mode (Settings → Private web search) you can say \"search " +
-                "for today's headlines\" and I'll look privately."
-        } else {
-            null
-        }
-
-    // --- Overstimulation / calm mode -------------------------------------------
-
-    private fun overloadIntent(message: String): String? =
-        if (OVERLOAD_RE.containsMatchIn(message)) OVERLOAD_REPLY else null
-
-    // --- Small talk / guidance ---------------------------------------------------
-
-    private fun greetingIntent(message: String): String? =
-        if (GREETING_RE.containsMatchIn(message)) {
-            "Hello! 😊 What can I do for you — set a reminder, save a note, " +
-                "walk through a routine, or help with paperwork?"
-        } else {
-            null
-        }
-
-    private fun thanksIntent(message: String): String? =
-        if (THANKS_RE.containsMatchIn(message)) "Anytime. I'm always here. 💙" else null
-
-    private fun helpIntent(message: String): String? =
-        if (HELP_RE.containsMatchIn(message)) {
-            "I can:\n" +
-                "• Remind you — \"remind me to take meds at 6 pm\"\n" +
-                "• Remember things — \"remember that my red folder has my forms\"\n" +
-                "• Show your day — \"what's on today\"\n" +
-                "• Walk through routines — \"morning routine\"\n" +
-                "• Help with paperwork — the Forms tab\n" +
-                "One thing at a time is absolutely fine."
-        } else {
-            null
-        }
 }

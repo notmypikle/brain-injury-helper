@@ -25,12 +25,5 @@ STEPS = [
     "When you're ready: pick just ONE small thing to do next. Only one.",
 ]
 
-# What the assistant says when the user says it's all too much. Points
-# at the button and starts the first breathing step right away.
-OVERLOAD_REPLY = (
-    "That sounds like a lot right now. Everything can wait — nothing "
-    "needs doing this minute. Try this with me: breathe in slowly — "
-    "1, 2, 3, 4… and out gently. 💙\n"
-    "Or tap the \"Too much\" button and I'll walk you through calming "
-    "down, one tiny step at a time."
-)
+# Chat no longer answers "it's too much" with a script. The Too much
+# button still walks through STEPS above. Crisis text stays in main.py.

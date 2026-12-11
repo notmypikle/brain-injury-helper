@@ -7,13 +7,27 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -39,8 +55,12 @@ import com.bih.app.data.ApiClient
 import com.bih.app.data.ChatMessage
 import com.bih.app.data.KeystoreCipher
 import com.bih.app.data.Repository
+import com.bih.app.data.local.LocalBrain
 import com.bih.app.notifications.ReminderScheduler
 import com.bih.app.ui.CalmPill
+import com.bih.app.voice.TalkLoop
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -182,14 +202,231 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
         }
     }
 
+    // Hands-free Talk. The one-tap mic above still only fills the text box
+    // (risk P5). Talk is a separate loop she turns on.
+    var talk by remember { mutableStateOf(TalkLoop.State()) }
+    var pendingTalk by remember { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val view = LocalView.current
+    val audioManager = remember {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    val focusRequest = remember {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .build()
+    }
+    var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var silenceJob by remember { mutableStateOf<Job?>(null) }
+    var listenJob by remember { mutableStateOf<Job?>(null) }
+
+    fun stopMic() {
+        listenJob?.cancel()
+        runCatching { recognizer?.cancel() }
+    }
+
+    fun destroyRecognizer() {
+        stopMic()
+        silenceJob?.cancel()
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+    }
+
+    var applyTalk: (TalkLoop.Event) -> Unit = {}
+    var askMic: () -> Unit = {}
+
+    fun speakTalk(text: String) {
+        val engine = tts
+        if (engine == null) {
+            if (talk.phase == TalkLoop.Phase.SPEAKING) applyTalk(TalkLoop.Event.SpeechFinished)
+            return
+        }
+        audioManager.requestAudioFocus(focusRequest)
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId != "bih-talk") return
+                mainHandler.post {
+                    audioManager.abandonAudioFocusRequest(focusRequest)
+                    if (talk.phase == TalkLoop.Phase.SPEAKING) {
+                        applyTalk(TalkLoop.Event.SpeechFinished)
+                    }
+                }
+            }
+            @Deprecated("Use the two-argument onError")
+            override fun onError(utteranceId: String?) {
+                onDone(utteranceId)
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                onDone(utteranceId)
+            }
+        })
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bih-talk")
+    }
+
+    fun ensureRecognizer(): SpeechRecognizer? {
+        recognizer?.let { return it }
+        val created = if (
+            Build.VERSION.SDK_INT >= 31 &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        ) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            notice = "Heads up: on this device, speech may be processed by the speech " +
+                "service online. Type instead if you prefer."
+            SpeechRecognizer.createSpeechRecognizer(context)
+        } else {
+            null
+        }
+        created?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(partialResults: android.os.Bundle?) {}
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+            override fun onResults(results: android.os.Bundle?) {
+                val spoken = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                mainHandler.post {
+                    if (talk.phase != TalkLoop.Phase.LISTENING) return@post
+                    if (spoken.isNullOrBlank()) {
+                        applyTalk(TalkLoop.Event.Failed(TalkLoop.HearError.NO_MATCH))
+                    } else {
+                        applyTalk(TalkLoop.Event.Heard(spoken))
+                    }
+                }
+            }
+            override fun onError(error: Int) {
+                val kind = when (error) {
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                    SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+                    -> TalkLoop.HearError.UNAVAILABLE
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> TalkLoop.HearError.UNAVAILABLE
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                    SpeechRecognizer.ERROR_CLIENT,
+                    SpeechRecognizer.ERROR_SERVER,
+                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
+                    SpeechRecognizer.ERROR_TOO_MANY_REQUESTS,
+                    -> TalkLoop.HearError.BUSY
+                    else -> TalkLoop.HearError.NO_MATCH
+                }
+                mainHandler.post {
+                    if (talk.phase != TalkLoop.Phase.LISTENING) return@post
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        notice = "I need the microphone to hear you. You can allow it in " +
+                            "phone settings, or type instead."
+                        applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BACKGROUND))
+                    } else {
+                        applyTalk(TalkLoop.Event.Failed(kind))
+                    }
+                }
+            }
+        })
+        recognizer = created
+        return created
+    }
+
+    fun startRecognizer() {
+        val ear = ensureRecognizer()
+        if (ear == null) {
+            applyTalk(TalkLoop.Event.Failed(TalkLoop.HearError.UNAVAILABLE))
+            return
+        }
+        val listen = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, TalkLoop.SILENCE_MS)
+        }
+        runCatching { ear.cancel() }
+        runCatching { ear.startListening(listen) }.onFailure {
+            applyTalk(TalkLoop.Event.Failed(TalkLoop.HearError.BUSY))
+        }
+    }
+
+    fun armListen(delayMs: Long, resetSilence: Boolean) {
+        listenJob?.cancel()
+        if (resetSilence) {
+            silenceJob?.cancel()
+            silenceJob = scope.launch {
+                delay(TalkLoop.SILENCE_MS)
+                applyTalk(TalkLoop.Event.Silence)
+            }
+        }
+        listenJob = scope.launch {
+            delay(delayMs)
+            if (talk.phase == TalkLoop.Phase.LISTENING) startRecognizer()
+        }
+    }
+
+    fun startTalk() {
+        if (talk.phase != TalkLoop.Phase.OFF) return
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            pendingTalk = true
+            askMic()
+            return
+        }
+        if (ensureRecognizer() == null) {
+            notice = "Speech recognition isn't available on this device. You can type instead."
+            return
+        }
+        applyTalk(TalkLoop.Event.Start)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && talk.phase != TalkLoop.Phase.OFF) {
+                applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BACKGROUND))
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            destroyRecognizer()
+            view.keepScreenOn = false
+        }
+    }
+    DisposableEffect(talk.phase) {
+        view.keepScreenOn = talk.phase != TalkLoop.Phase.OFF
+        onDispose { }
+    }
+
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) launchMic() }
+    ) { granted ->
+        if (!granted) {
+            pendingTalk = false
+            notice = "I need the microphone to hear you. You can allow it in phone settings, or type instead."
+            return@rememberLauncherForActivityResult
+        }
+        if (pendingTalk) {
+            pendingTalk = false
+            startTalk()
+        } else {
+            launchMic()
+        }
+    }
+    askMic = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }
 
-    fun send() {
-        val text = input.trim()
+    fun send(fromTalkText: String? = null) {
+        val fromTalk = fromTalkText != null
+        val text = (fromTalkText ?: input).trim()
         if (text.isEmpty() || busy) return
-        input = ""
+        if (!fromTalk) input = ""
         busy = true
         notice = null
         // Recent context for the optional free-form Q&A layer (on-device
@@ -201,6 +438,16 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
             .map { ChatMessage(if (it.fromUser) "user" else "assistant", it.text.take(3900)) }
         messages.add(Message(text, fromUser = true))
         ChatState.save()
+        fun replyToUser(reply: String) {
+            if (!fromTalk) {
+                speak(reply)
+                return
+            }
+            if (talk.phase == TalkLoop.Phase.THINKING) {
+                talk = TalkLoop.reduce(talk, TalkLoop.Event.ReplyReady).state
+                speakTalk(reply)
+            }
+        }
         scope.launch {
             // Ghost Mode confirmation step: if a
             // scrubbed query is waiting, this message is the user's answer.
@@ -223,26 +470,25 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                             "It might be worth a fuller search in your browser — or ask me another way."
                     }
                     messages.add(Message(reply, fromUser = false))
-                    speak(reply)
+                    replyToUser(reply)
                 } else {
                     val reply = "No problem — nothing was sent anywhere. 💙"
                     messages.add(Message(reply, fromUser = false))
-                    speak(reply)
+                    replyToUser(reply)
                 }
                 ChatState.save()
                 busy = false
                 listState.animateScrollToItem(messages.size - 1)
                 return@launch
             }
-            // ON-DEVICE FIRST (v0.2.0 — the self-contained release): crisis
-            // check, reminders, notes, routines, calm mode and the everyday
-            // answers all happen inside the app. No Termux, no "can't reach
-            // the helper" dead-end (user report 2026-12-01: the app shut
-            // people OUT when the helper was down).
+            // Actions and the crisis check run here. Open questions are not
+            // answered from a script: the on-device model answers them, or
+            // the person is told how to download that brain.
+            val modelReady = repo.hasOnDeviceModel()
             val local = try { repo.brainReply(text) } catch (e: Exception) { null }
             if (local != null) {
                 messages.add(Message(local.text, fromUser = false, isSafety = local.isSafety))
-                speak(local.text)
+                replyToUser(local.text)
             } else if (repo.isSearchRequest(text)) {
                 // Ghost Mode: explicit "search for …"
                 // requests. Opt-in, scrubbed, confirm-before-send — and the
@@ -252,7 +498,7 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                         "and it's off by default: turn it on in Settings (\"Private web search\"). " +
                         "Nothing is ever sent unless you say yes first. 💙"
                     messages.add(Message(reply, fromUser = false))
-                    speak(reply)
+                    replyToUser(reply)
                 } else {
                     val scrubbed = try { repo.scrubSearch(text) } catch (e: Exception) { "" }
                     if (scrubbed.isBlank()) {
@@ -260,25 +506,21 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                             "anywhere — even privately. Try asking it in a general way, like " +
                             "\"search for brain injury memory tips\"."
                         messages.add(Message(reply, fromUser = false))
-                        speak(reply)
+                        replyToUser(reply)
                     } else {
                         pendingGhostQuery = scrubbed
                         val reply = "I can look that up privately. I'd send exactly this — " +
                             "nothing about you, just these words:\n\n\"$scrubbed\"\n\n" +
                             "Say \"yes\" to send it, or anything else to cancel."
                         messages.add(Message(reply, fromUser = false))
-                        speak(reply)
+                        replyToUser(reply)
                     }
                 }
             } else {
-                // Free-form question — the user-OWNED on-device model
-                // answers first (Phase A.5: the open model they downloaded,
-                // private and offline). When a model file is on the phone,
-                // brainChat returns either the answer or a plain explanation
-                // — it does not return null — so the question is not sent to
-                // the helper. Only with no model at all do we try the helper,
-                // then the calm fallback. Never an error dump.
-                if (repo.hasOnDeviceModel()) {
+                // Open question. The on-device model writes the answer from
+                // this question. With no model file, one message explains
+                // how to download it. Nothing is sent to the helper.
+                if (modelReady) {
                     notice = "Thinking with your bigger brain. The first answer can take a little while."
                 }
                 val deviceReply = try {
@@ -287,21 +529,14 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                     null
                 }
                 notice = null
-                when {
-                    deviceReply != null -> {
-                        messages.add(Message(deviceReply, fromUser = false))
-                        speak(deviceReply)
-                    }
-                    else -> try {
-                        val resp = api.chat(text, history)
-                        messages.add(Message(resp.reply, fromUser = false, isSafety = resp.safety_flag))
-                        speak(resp.reply)
-                    } catch (e: ApiClient.ApiException) {
-                        val fb = repo.fallbackReply()
-                        messages.add(Message(fb, fromUser = false))
-                        speak(fb)
-                    }
+                val reply = deviceReply ?: if (modelReady) {
+                    "The bigger brain stumbled on that one. Ask me again in a moment, " +
+                        "or try a reminder, a note, or a routine."
+                } else {
+                    LocalBrain.NO_MODEL
                 }
+                messages.add(Message(reply, fromUser = false))
+                replyToUser(reply)
             }
             // Chat can create reminders — keep their alarms in step right
             // away, not just when the Today tab opens.
@@ -313,12 +548,49 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
         }
     }
 
+    applyTalk = { event ->
+        val step = TalkLoop.reduce(talk, event)
+        talk = step.state
+        step.notice?.let { notice = it }
+        when (talk.phase) {
+            TalkLoop.Phase.OFF -> {
+                destroyRecognizer()
+                if (event is TalkLoop.Event.Stop &&
+                    event.reason != TalkLoop.StopReason.BUTTON
+                ) {
+                    tts?.stop()
+                }
+                if (step.speak != null) speakTalk(step.speak)
+            }
+            TalkLoop.Phase.LISTENING -> {
+                tts?.stop()
+                armListen(step.delayMs, resetSilence = event !is TalkLoop.Event.Failed)
+            }
+            TalkLoop.Phase.THINKING -> {
+                stopMic()
+                silenceJob?.cancel()
+                val words = step.userText
+                if (!words.isNullOrBlank()) send(words)
+            }
+            TalkLoop.Phase.SPEAKING -> {
+                stopMic()
+                silenceJob?.cancel()
+                if (step.speak != null) speakTalk(step.speak)
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         // Core accessibility need (2026-11-10): one tap out of overload,
         // always visible at the top of the chat.
         Row(verticalAlignment = Alignment.CenterVertically) {
             CalmPill(
-                onClick = onOpenCalm,
+                onClick = {
+                    if (talk.phase != TalkLoop.Phase.OFF) {
+                        applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.TOO_MUCH))
+                    }
+                    onOpenCalm()
+                },
                 modifier = Modifier.weight(1f).padding(bottom = 8.dp),
             )
             // User request (2026-11-11): a way to delete chat messages.
@@ -447,6 +719,43 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
         }
+        talk.label?.let { label ->
+            val reduceMotion = Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+            val green = MaterialTheme.colorScheme.primary
+            Surface(
+                color = green.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .heightIn(min = 72.dp)
+                    .semantics { contentDescription = if (talk.phase == TalkLoop.Phase.SPEAKING) "$label. Tap to interrupt." else label }
+                    .clickable(enabled = talk.phase == TalkLoop.Phase.SPEAKING) {
+                        applyTalk(TalkLoop.Event.BargeIn)
+                    },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(if (reduceMotion) 16.dp else 18.dp)
+                            .background(green, CircleShape),
+                    )
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = green,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Floating pill composer: mic, text and send in one soft bar.
             Surface(
@@ -458,13 +767,48 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                     .padding(vertical = 6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        val granted = ContextCompat.checkSelfPermission(
-                            context, Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (granted) launchMic() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }) {
-                        Icon(Icons.Outlined.Mic, contentDescription = "Talk")
+                    TextButton(
+                        onClick = {
+                            if (talk.phase == TalkLoop.Phase.OFF) startTalk()
+                            else applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BUTTON))
+                        },
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .semantics {
+                                contentDescription = if (talk.phase == TalkLoop.Phase.OFF) {
+                                    "Start a conversation"
+                                } else {
+                                    "Stop the conversation"
+                                }
+                            },
+                    ) {
+                        Text(
+                            if (talk.phase == TalkLoop.Phase.OFF) "Talk" else "Stop",
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .combinedClickable(
+                                onClick = {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context, Manifest.permission.RECORD_AUDIO,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) launchMic()
+                                    else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                },
+                                onLongClick = {
+                                    if (talk.phase == TalkLoop.Phase.OFF) startTalk()
+                                    else applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BUTTON))
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Mic,
+                            contentDescription = "Dictate into the box. Long press to start a conversation.",
+                        )
                     }
                     OutlinedTextField(
                         value = input,

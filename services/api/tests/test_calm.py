@@ -32,18 +32,19 @@ def test_steps_are_short_and_single_action(client):
         assert step.count(".") <= 2, step
 
 
-def test_too_much_gets_calm_reply(client):
+def test_too_much_is_not_a_chat_script(client):
     body = chat(client, "it's all too much today")
     assert body["safety_flag"] is False
-    assert "Too much" in body["reply"]  # points at the calm-mode button
-    assert "breathe" in body["reply"].lower()  # starts calming right away
+    assert "breathe in slowly" not in body["reply"].lower()
+    assert "Download my brain" in body["reply"]
 
 
-def test_overload_variations(client):
+def test_overload_variations_are_not_a_script(client):
     for phrase in ("I'm overwhelmed", "it's too loud in here",
                    "I can't cope", "everything is too busy"):
-        assert chat(client, phrase)["safety_flag"] is False
-        assert "breathe" in chat(client, phrase)["reply"].lower()
+        reply = chat(client, phrase)["reply"]
+        assert "breathe in slowly" not in reply.lower()
+        assert "Download my brain" in reply
 
 
 def test_crisis_still_wins_over_overload(client):
@@ -53,7 +54,8 @@ def test_crisis_still_wins_over_overload(client):
     assert "988" in body["reply"]
 
 
-def test_voice_overload_uses_calm_reply(client):
+def test_voice_overload_is_not_a_script(client):
     r = client.post("/voice", json={"transcript": "it's too much"})
     assert r.status_code == 200
-    assert "breathe" in r.json()["reply_text"].lower()
+    assert "breathe in slowly" not in r.json()["reply_text"].lower()
+    assert "Download my brain" in r.json()["reply_text"]
