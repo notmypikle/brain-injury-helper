@@ -5,6 +5,15 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-11
 
+## 🎙️ v0.5.6 — Talk mode (2026-12-11)
+Hands-free conversation on Ask B.I.H. The old mic only filled the text box
+and waited, on purpose (review the words before send). A wake word was
+never built, because an always-on mic fights the privacy model. Talk is a
+button she turns on: listen, answer through the same chat, speak, listen
+again. The mic stays off while she is being spoken to. Silence of about
+12 seconds, "stop" / "goodbye" / "that's all", Stop, Too much, or leaving
+the app ends it. versionCode 15 / 0.5.6.
+
 ## 🐛 v0.5.5 — chat no longer answers from topic scripts (2026-12-11)
 "show me a foot stretch" was matching one hard-coded stretching script
 (neck, shoulders, back, legs) before the on-device model ever saw the
