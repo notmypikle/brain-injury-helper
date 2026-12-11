@@ -34,6 +34,12 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_APP_LOCK, false)
         set(value) = prefs.edit().putBoolean(KEY_APP_LOCK, value).apply()
 
+    // Off by default. When on, the last chat prompt is kept in memory so
+    // Settings can show it. The words are not written to disk.
+    var showLastPrompt: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_PROMPT, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_PROMPT, value).apply()
+
     // Local copy of the paperwork profile, written whenever the app fetches
     // or saves the profile. The autofill service reads ONLY this cache — it
     // never makes network calls while filling a form. Encrypted at rest.
@@ -52,6 +58,7 @@ class SettingsStore(context: Context) {
         private const val KEY_PROFILE = "profile_cache"
         private const val KEY_GHOST = "ghost_mode"
         private const val KEY_APP_LOCK = "app_lock"
+        private const val KEY_SHOW_PROMPT = "show_last_prompt"
         // Default for the real setup (see docs/PHONE_SETUP.md): the API
         // runs in Termux on the SAME phone, so loopback is correct.
         // Emulator developers: use http://10.0.2.2:8000 instead.
