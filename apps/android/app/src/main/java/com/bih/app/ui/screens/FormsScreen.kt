@@ -298,8 +298,11 @@ private fun FillForm(
                     answersJson = Json.encodeToString(answers.toMap())
                 },
                 label = { Text(field.label) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                minLines = if (field.label.length > 30) 2 else 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .heightIn(min = if (field.label.length > 30) 72.dp else 56.dp),
+                maxLines = if (field.label.length > 30) 4 else 1,
             )
         }
         item {

@@ -71,8 +71,12 @@ class BackNavigationTest {
         compose.onNodeWithText("Routine name").assertExists()
 
         compose.activity.onBackPressedDispatcher.onBackPressed()
-        compose.waitForIdle()
-        assertEquals(0, compose.onAllNodesWithText("Routine name").fetchSemanticsNodes().size)
+        // Do not call waitForIdle() here. A text cursor or a layout pass
+        // that is still finishing makes Espresso wait until its 60 second
+        // limit. Poll for the form to close instead.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Routine name").fetchSemanticsNodes().isEmpty()
+        }
         org.junit.Assert.assertTrue(compose.onAllNodesWithText("Routines").fetchSemanticsNodes().isNotEmpty())
     }
 }
