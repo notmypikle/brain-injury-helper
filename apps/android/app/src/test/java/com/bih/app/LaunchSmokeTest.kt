@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,8 +27,25 @@ class LaunchSmokeTest {
 
     @Test
     fun mainActivityOpensChat() {
-        compose.onNodeWithText("Too much? Tap here", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Ask B.I.H.").assertIsDisplayed()
+        compose.onNodeWithText("Too much").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Dictate into the box. Long press to start Talk.")
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription("Send").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Too much? Tap here").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Talk").fetchSemanticsNodes().size)
         compose.onNodeWithText("Hi, I'm here.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Hold the mic to start Talk.").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Clear chat").assertIsDisplayed()
+        compose.onNodeWithText("Read replies aloud: on").assertIsDisplayed()
+        compose.onNodeWithText("Talk").assertIsDisplayed()
+        compose.onNodeWithText("Show the last prompt: off").assertIsDisplayed()
+        compose.onNodeWithText("Clear chat").performClick()
+        compose.onNodeWithText("Clear chat?").assertIsDisplayed()
+        compose.onNodeWithText("Keep").performClick()
     }
 
     @Test

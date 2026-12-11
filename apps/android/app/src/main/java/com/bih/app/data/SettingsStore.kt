@@ -40,6 +40,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_PROMPT, false)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_PROMPT, value).apply()
 
+    /** The "hold the mic" hint on Ask B.I.H. Shows once. */
+    var talkHintSeen: Boolean
+        get() = prefs.getBoolean(KEY_TALK_HINT, false)
+        set(value) = prefs.edit().putBoolean(KEY_TALK_HINT, value).apply()
+
     // Local copy of the paperwork profile, written whenever the app fetches
     // or saves the profile. The autofill service reads ONLY this cache — it
     // never makes network calls while filling a form. Encrypted at rest.
@@ -59,6 +64,7 @@ class SettingsStore(context: Context) {
         private const val KEY_GHOST = "ghost_mode"
         private const val KEY_APP_LOCK = "app_lock"
         private const val KEY_SHOW_PROMPT = "show_last_prompt"
+        private const val KEY_TALK_HINT = "talk_hint_seen"
         // Default for the real setup (see docs/PHONE_SETUP.md): the API
         // runs in Termux on the SAME phone, so loopback is correct.
         // Emulator developers: use http://10.0.2.2:8000 instead.

@@ -219,43 +219,6 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                 if (modelDetail.isNotBlank() && modelStatus != LocalLlm.Status.FAILED) {
                     Text(modelDetail, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                 }
-                var showPrompt by remember { mutableStateOf(settings.showLastPrompt) }
-                Text(
-                    "If an answer looks wrong, you can show the exact words that were sent to the brain for the last message. They stay on this phone.",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    Switch(
-                        checked = showPrompt,
-                        onCheckedChange = {
-                            showPrompt = it
-                            settings.showLastPrompt = it
-                            if (!it) LocalLlm.clearLastPrompt()
-                        },
-                    )
-                    Text(
-                        if (showPrompt) "On — last prompt is below" else "Show the last prompt: off",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
-                if (showPrompt && LocalLlm.lastPrompt.isNotBlank()) {
-                    Text(
-                        LocalLlm.lastPrompt,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                } else if (showPrompt) {
-                    Text(
-                        "Send one message in Ask B.I.H., then come back here.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
             }
         }
 
