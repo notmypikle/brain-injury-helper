@@ -3,9 +3,14 @@
 ## Principles
 1. Local-first storage
 2. The brain is a file on the phone (LiteRT-LM: Qwen3 4B or LFM3 1.7B).
-   Chat text is not sent to a cloud model. Ghost Mode is the exception:
-   it is off until she turns it on, and a search is sent only after she
-   says yes, with personal details stripped. The old helper can still
+   Chat text is not sent to a cloud model. The brain file is never
+   uploaded. Ghost Mode is off until she turns it on, and a search is
+   sent only after she says yes, with personal details stripped.
+   Plus may later add an optional backup for phones with less storage
+   (Mary, 2026-12-10): off by default, encrypted on the phone before
+   upload, and it does not include the brain. That backup is not in the
+   app yet. Today the app still sets `allowBackup=false`, so Android
+   does not copy notes into a Google account. The old helper can still
    point `BIH_LLM_URL` at a model server; that is optional and not how
    the app answers today
 3. Encryption in transit and at rest
