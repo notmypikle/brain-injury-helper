@@ -3,6 +3,7 @@ package com.bih.app.data
 import android.content.Context
 import com.bih.app.data.ghost.GhostQuery
 import com.bih.app.data.ghost.GhostSearch
+import com.bih.app.data.ghost.SearchIntent
 import com.bih.app.data.local.LocalBrain
 import com.bih.app.data.local.LocalDb
 import com.bih.app.data.local.LocalPaperwork
@@ -83,15 +84,8 @@ class Repository(private val appContext: Context) {
 
     private val settings by lazy { SettingsStore(appContext.applicationContext) }
 
-    /** "search for X" / "look up X" / "google X" — explicit search
-     *  requests only; normal chat never touches the network. */
-    private val SEARCH_RE = Regex(
-        """\b(?:search (?:for|the web for)?|look ?up|google) (.+?)\??\s*$""",
-        RegexOption.IGNORE_CASE,
-    )
-
     /** True when the user typed an explicit search request. */
-    fun isSearchRequest(message: String): Boolean = SEARCH_RE.containsMatchIn(message)
+    fun isSearchRequest(message: String): Boolean = SearchIntent.isSearch(message)
 
     /** Ghost Mode is opt-in, off by default (owner rule: nothing leaves
      *  the phone unless the user turns it on). */
@@ -102,8 +96,8 @@ class Repository(private val appContext: Context) {
      *  UI shows it to the user for confirmation before anything goes out
      *  (confirm-before-send, same principle as autofill). */
     suspend fun scrubSearch(message: String): String = io {
-        val m = SEARCH_RE.find(message) ?: return@io ""
-        val raw = m.groupValues[1].trim()
+        val raw = SearchIntent.query(message)
+        if (raw.isEmpty()) return@io ""
         GhostQuery.scrub(raw, db.getProfile().values)
     }
 
