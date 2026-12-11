@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,8 +28,8 @@ import kotlinx.coroutines.launch
 //  2. the optional helper connection + its safety check.
 @Composable
 fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
-    var url by remember { mutableStateOf(settings.apiUrl) }
-    var key by remember { mutableStateOf(settings.apiKey) }
+    var url by rememberSaveable { mutableStateOf(settings.apiUrl) }
+    var key by rememberSaveable { mutableStateOf(settings.apiKey) }
     var saved by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var keyStatus by remember { mutableStateOf<ApiClient.ServerKeyStatus?>(null) }

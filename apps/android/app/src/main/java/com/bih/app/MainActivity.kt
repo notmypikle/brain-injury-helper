@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -51,6 +51,13 @@ import com.bih.app.ui.screens.*
 import com.bih.app.ui.theme.BihTheme
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
+
+/** Open a screen on top of the one the person is looking at.
+ *  The system back button then returns there. It does not jump to Chat. */
+private fun NavHostController.open(route: String) {
+    if (currentDestination?.route == route) return
+    navigate(route) { launchSingleTop = true }
+}
 
 private val tabs = listOf(
     Tab("chat", "Chat", Icons.Outlined.Email),
@@ -181,13 +188,7 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = currentRoute == tab.route,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { nav.open(tab.route) },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -203,37 +204,19 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
         },
     ) { padding ->
         NavHost(nav, startDestination = "chat", modifier = Modifier.padding(padding)) {
-            composable("chat") { ChatScreen(repo, api, onOpenCalm = { nav.navigate("calm") }) }
+            composable("chat") { ChatScreen(repo, api, onOpenCalm = { nav.open("calm") }) }
             composable("today") {
                 TodayScreen(
                     repo,
-                    onOpenCalm = { nav.navigate("calm") },
-                    onOpenChat = {
-                        nav.navigate("chat") {
-                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onOpenRoutines = {
-                        nav.navigate("routines") {
-                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onOpenForms = {
-                        nav.navigate("forms") {
-                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onOpenCalm = { nav.open("calm") },
+                    onOpenChat = { nav.open("chat") },
+                    onOpenRoutines = { nav.open("routines") },
+                    onOpenForms = { nav.open("forms") },
                 )
             }
             composable("notes") { NotesScreen(repo) }
             composable("routines") { RoutinesScreen(repo, api) }
-            composable("forms") { FormsScreen(repo, onOpenSignature = { nav.navigate("signature") }) }
+            composable("forms") { FormsScreen(repo, onOpenSignature = { nav.open("signature") }) }
             composable("settings") { SettingsScreen(settings, api, repo) }
             composable("signature") {
                 SignatureScreen(SignatureStore(nav.context), onBack = { nav.popBackStack() })
