@@ -35,14 +35,14 @@ class BrainStatusTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         assertFalse(LocalLlm.hasOnDeviceModel(context))
         assertEquals("Brain: not downloaded", LocalLlm.brainStatusLine(context))
-        val file = LocalLlm.modelFile(context, LocalLlm.MODELS.first())
+        val file = LocalLlm.modelFile(context, LocalLlm.MODELS.first { it.id == "lfm3-1.7b" })
         assertTrue(file.path.endsWith("models/lfm3-1.7b.litertlm"))
     }
 
     @Test
     fun validFileIsReadyWithoutRestart() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val file = LocalLlm.modelFile(context, LocalLlm.MODELS.first())
+        val file = LocalLlm.modelFile(context, LocalLlm.MODELS.first { it.id == "lfm3-1.7b" })
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { out ->
             val header = ByteArray(12)
@@ -68,7 +68,7 @@ class BrainStatusTest {
     @Test
     fun badFileIsFailedToLoad() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val file = LocalLlm.modelFile(context, LocalLlm.MODELS.first())
+        val file = LocalLlm.modelFile(context, LocalLlm.MODELS.first { it.id == "lfm3-1.7b" })
         file.parentFile?.mkdirs()
         file.writeText("not a model")
         assertEquals("Brain: failed to load", LocalLlm.brainStatusLine(context))

@@ -14,6 +14,7 @@ import com.google.ai.edge.litertlm.LogSeverity
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,35 +44,82 @@ object LocalLlm {
         val label: String,
         val url: String,
         val approxSizeMb: Int,
+        val sizeLabel: String,
+        /** Free memory required before the native loader is allowed to run. */
+        val minFreeBytes: Long,
+        val topK: Int,
+        val topP: Double,
+        val temperature: Double,
+        /** Qwen3 thinks unless this is turned off, and a short reply cap
+         *  would then be used up before the answer. LFM3 keeps the runtime
+         *  default. */
+        val disableThinking: Boolean,
+        val note: String,
     )
 
-    // Open models in LiteRT format on Hugging Face.
-    // LFM3 first (owner decision 2026-12-04): chat-ready and NOT sign-in
-    // gated — the Gemma repos require a Hugging Face login + license
-    // acceptance (risk I9), so the app download is refused with the honest
-    // 401/403 message. LFM3 is community-hosted: after download the app
-    // shows the file's SHA-256 fingerprint so it can be verified and
-    // pinned (risk S20; trust-on-first-use, pin follows once verified).
+    // Qwen3-4B int4 is a public LiteRT-LM file (no sign-in). Its CPU path
+    // runs on LiteRT-LM 0.18, which is the runtime this app already ships.
+    // The GPU build of that file wants 0.19, so we stay on CPU.
+    // LFM3 stays for phones that do not have about 3 GB free.
+    // Gemma stays available but needs a Hugging Face sign-in (risk I9).
     val MODELS = listOf(
         Model(
-            "lfm3-1.7b",
-            "LFM3 — 1.7B (recommended)",
-            "https://huggingface.co/cheesefelys/LFM3-1.7B-litertlm/resolve/main/lfm3-1.7b-int4.litertlm",
-            850,
+            id = "qwen3-4b",
+            label = "Smarter brain — Qwen3 4B",
+            url = "https://huggingface.co/litert-community/Qwen3-4B/resolve/main/qwen3_4b_mixed_int4.litertlm",
+            approxSizeMb = 2270,
+            sizeLabel = "about 2.3 GB",
+            minFreeBytes = 3L * 1024 * 1024 * 1024,
+            topK = 20,
+            topP = 0.95,
+            temperature = 0.6,
+            disableThinking = true,
+            note = "Best answers. Download is about 2.3 GB, once. " +
+                "On a fast phone a short reply starts in a few seconds, " +
+                "then about 10 words a second. Stays on this phone.",
         ),
         Model(
-            "gemma3-1b",
-            "Gemma 3 — 1B (smallest; needs Hugging Face sign-in)",
-            "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.litertlm",
-            550,
+            id = "lfm3-1.7b",
+            label = "Smaller brain — LFM3 1.7B",
+            url = "https://huggingface.co/cheesefelys/LFM3-1.7B-litertlm/resolve/main/lfm3-1.7b-int4.litertlm",
+            approxSizeMb = 850,
+            sizeLabel = "about 850 MB",
+            minFreeBytes = ModelGate.MIN_AVAIL_BYTES,
+            topK = 50,
+            topP = 1.0,
+            temperature = 0.1,
+            disableThinking = false,
+            note = "Smaller download. Use this when free memory is low.",
         ),
         Model(
-            "gemma3-2b",
-            "Gemma 3 — 2B (needs a strong phone + Hugging Face sign-in)",
-            "https://huggingface.co/litert-community/Gemma3-2B-IT/resolve/main/gemma3-2b-it-int4.litertlm",
-            1300,
+            id = "gemma3-1b",
+            label = "Gemma 3 — 1B",
+            url = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.litertlm",
+            approxSizeMb = 550,
+            sizeLabel = "about 550 MB",
+            minFreeBytes = ModelGate.MIN_AVAIL_BYTES,
+            topK = 40,
+            topP = 0.95,
+            temperature = 0.7,
+            disableThinking = false,
+            note = "Needs a Hugging Face sign-in before the download can start.",
+        ),
+        Model(
+            id = "gemma3-2b",
+            label = "Gemma 3 — 2B",
+            url = "https://huggingface.co/litert-community/Gemma3-2B-IT/resolve/main/gemma3-2b-it-int4.litertlm",
+            approxSizeMb = 1300,
+            sizeLabel = "about 1.3 GB",
+            minFreeBytes = 2L * 1024 * 1024 * 1024,
+            topK = 40,
+            topP = 0.95,
+            temperature = 0.7,
+            disableThinking = false,
+            note = "Needs a Hugging Face sign-in, and more free memory.",
         ),
     )
+
+    private var loadedModelId: String? = null
 
     var status: Status = Status.NOT_DOWNLOADED
         private set
@@ -87,6 +135,35 @@ object LocalLlm {
 
     fun downloadedModel(context: Context): Model? =
         MODELS.firstOrNull { modelFile(context, it).exists() }
+
+    /** Which download to offer. A phone with about 3 GB free gets Qwen3. */
+    fun suggestedModel(availBytes: Long, lowMemory: Boolean): Model {
+        val smarter = MODELS.first { it.id == "qwen3-4b" }
+        val smaller = MODELS.first { it.id == "lfm3-1.7b" }
+        return if (!lowMemory && availBytes >= smarter.minFreeBytes) smarter else smaller
+    }
+
+    /** Among brains already on the phone, the largest one that fits right now. */
+    internal fun prefer(present: List<Model>, availBytes: Long, lowMemory: Boolean): Model? =
+        present
+            .filter { ModelGate.rejectMemory(availBytes, lowMemory, it.minFreeBytes) == null }
+            .maxByOrNull { it.minFreeBytes }
+
+    private fun readMemory(context: Context): Pair<Long, Boolean> {
+        val memory = ActivityManager.MemoryInfo()
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        am.getMemoryInfo(memory)
+        return memory.availMem to memory.lowMemory
+    }
+
+    private fun modelToLoad(context: Context): Model? {
+        val (avail, low) = readMemory(context)
+        val present = MODELS.filter { model ->
+            val file = modelFile(context, model)
+            file.exists() && ModelGate.inspect(file) == ModelGate.FileVerdict.OK
+        }
+        return prefer(present, avail, low)
+    }
 
     fun hasOnDeviceModel(context: Context): Boolean = downloadedModel(context) != null
 
@@ -105,18 +182,19 @@ object LocalLlm {
 
     fun refreshStatus(context: Context) {
         if (status == Status.LOADING || status == Status.DOWNLOADING) return
-        val model = downloadedModel(context)
-        if (model == null) {
-            // Keep a failure explanation (damaged file we just removed)
-            // until the next download replaces it.
-            if (status != Status.FAILED) status = Status.NOT_DOWNLOADED
-            return
+        val usable = MODELS.any { model ->
+            val file = modelFile(context, model)
+            file.exists() && ModelGate.inspect(file) == ModelGate.FileVerdict.OK
         }
-        val problem = ModelGate.message(ModelGate.inspect(modelFile(context, model)))
-        if (problem != null) {
-            // A file in the model slot that is not a usable brain.
+        if (!usable) {
+            val broken = downloadedModel(context)
+            if (broken == null) {
+                if (status != Status.FAILED) status = Status.NOT_DOWNLOADED
+                return
+            }
             status = Status.FAILED
-            statusDetail = problem
+            statusDetail = ModelGate.message(ModelGate.inspect(modelFile(context, broken)))
+                ?: ModelGate.DAMAGED
             return
         }
         // A good file stays "failed" until the process restarts or a new
@@ -243,8 +321,33 @@ object LocalLlm {
      *  instead of letting a bad file, a 32-bit phone, or low memory reach
      *  the native loader. */
     suspend fun ensureLoaded(context: Context): Boolean = withContext(Dispatchers.Default) {
-        if (engine != null) return@withContext true
-        val model = downloadedModel(context) ?: return@withContext false
+        val model = modelToLoad(context)
+        if (model == null) {
+            val broken = MODELS.firstOrNull { candidate ->
+                val file = modelFile(context, candidate)
+                file.exists() && ModelGate.inspect(file) != ModelGate.FileVerdict.OK
+            }
+            if (broken != null) {
+                val file = modelFile(context, broken)
+                val verdict = ModelGate.inspect(file)
+                if (ModelGate.shouldDelete(verdict)) file.delete()
+                fail(ModelGate.message(verdict) ?: ModelGate.DAMAGED)
+                return@withContext false
+            }
+            if (downloadedModel(context) == null) return@withContext false
+            val (avail, low) = readMemory(context)
+            fail(
+                if (!low && avail >= ModelGate.MIN_AVAIL_BYTES) {
+                    "The smarter brain needs about 3 GB free to start. " +
+                        "Close other apps and ask again, or download the smaller brain in Settings."
+                } else {
+                    ModelGate.LOW_MEMORY
+                },
+            )
+            return@withContext false
+        }
+        if (engine != null && loadedModelId == model.id) return@withContext true
+        if (engine != null) unload()
         val file = modelFile(context, model)
         val verdict = ModelGate.inspect(file)
         val fileProblem = ModelGate.message(verdict)
@@ -256,14 +359,6 @@ object LocalLlm {
         val deviceProblem = ModelGate.rejectDevice(Build.SUPPORTED_ABIS.toList())
         if (deviceProblem != null) {
             fail(deviceProblem)
-            return@withContext false
-        }
-        val memory = ActivityManager.MemoryInfo()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        am.getMemoryInfo(memory)
-        val memoryProblem = ModelGate.rejectMemory(memory.availMem, memory.lowMemory)
-        if (memoryProblem != null) {
-            fail(memoryProblem)
             return@withContext false
         }
         var created: Engine? = null
@@ -285,6 +380,7 @@ object LocalLlm {
             created = createdEngine
             createdEngine.initialize()
             engine = createdEngine
+            loadedModelId = model.id
             status = Status.LOADED
             statusDetail = ""
             true
@@ -292,6 +388,7 @@ object LocalLlm {
             if (t is CancellationException) throw t
             runCatching { created?.close() }
             engine = null
+            loadedModelId = null
             val detail = when (t) {
                 is OutOfMemoryError -> ModelGate.LOW_MEMORY
                 is UnsatisfiedLinkError -> ModelGate.UNSUPPORTED_DEVICE
@@ -346,11 +443,21 @@ object LocalLlm {
                 // Penalty 1.0 leaves the model's own words alone.
                 // The bundle's context is 4096 tokens. A few short turns
                 // fit; a long max output is what let the filler continue.
+                val speaking = MODELS.firstOrNull { it.id == loadedModelId } ?: MODELS.first { it.id == "lfm3-1.7b" }
                 val config = ConversationConfig(
                     systemInstruction = Contents.of(PERSONA),
                     initialMessages = initial,
-                    samplerConfig = SamplerConfig(topK = 50, topP = 1.0, temperature = 0.1),
+                    samplerConfig = SamplerConfig(
+                        topK = speaking.topK,
+                        topP = speaking.topP,
+                        temperature = speaking.temperature,
+                    ),
                     maxOutputToken = 180,
+                    thinkingConfig = if (speaking.disableThinking) {
+                        ThinkingConfig(enableThinking = false)
+                    } else {
+                        null
+                    },
                 )
                 e.createConversation(config).use { conversation: Conversation ->
                     val sb = StringBuilder()
@@ -379,6 +486,7 @@ object LocalLlm {
     fun unload() {
         try { engine?.close() } catch (e: Exception) { /* closing */ }
         engine = null
+        loadedModelId = null
         if (status == Status.LOADED || status == Status.LOADING) status = Status.READY
     }
 

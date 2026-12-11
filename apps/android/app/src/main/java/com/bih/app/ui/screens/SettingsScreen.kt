@@ -1,5 +1,6 @@
 package com.bih.app.ui.screens
 
+import android.app.ActivityManager
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -51,14 +52,22 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
     var modelDetail by remember { mutableStateOf(LocalLlm.statusDetail) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var cancelDownload by remember { mutableStateOf(false) }
-    var chosenModel by remember { mutableStateOf(LocalLlm.MODELS.first()) }
+    val memoryInfo = remember {
+        val info = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        info
+    }
+    var chosenModel by remember {
+        mutableStateOf(LocalLlm.suggestedModel(memoryInfo.availMem, memoryInfo.lowMemory))
+    }
     var brainLine by remember { mutableStateOf("Brain: not downloaded") }
     LaunchedEffect(Unit) {
         LocalLlm.refreshStatus(context)
         modelStatus = LocalLlm.status
         modelDetail = LocalLlm.statusDetail
         brainLine = LocalLlm.brainStatusLine(context)
-        LocalLlm.downloadedModel(context)?.let { chosenModel = it }
+        val present = LocalLlm.MODELS.filter { LocalLlm.modelFile(context, it).exists() }
+        LocalLlm.prefer(present, memoryInfo.availMem, memoryInfo.lowMemory)?.let { chosenModel = it }
     }
 
     // Automatic safety check (user request 2026-12-01: "can B.I.H. check
@@ -144,16 +153,38 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                     }
                 }
                 val offerDownload = downloadProgress == null &&
-                    modelStatus != LocalLlm.Status.READY &&
-                    modelStatus != LocalLlm.Status.LOADED &&
-                    modelStatus != LocalLlm.Status.LOADING
-                if (offerDownload) {
+                    modelStatus != LocalLlm.Status.LOADING &&
+                    !LocalLlm.modelFile(context, chosenModel).exists()
+                if (downloadProgress == null && modelStatus != LocalLlm.Status.LOADING) {
+                    val roomForSmarter = !memoryInfo.lowMemory &&
+                        memoryInfo.availMem >= LocalLlm.MODELS.first { it.id == "qwen3-4b" }.minFreeBytes
+                    Text(
+                        if (roomForSmarter) {
+                            "This phone has room for the smarter brain."
+                        } else {
+                            "Free memory is low. The smaller brain is the safer download."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                     LocalLlm.MODELS.forEach { m ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = chosenModel == m, onClick = { chosenModel = m })
-                            Text("${m.label} — ~${m.approxSizeMb} MB", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "${m.label} — ${m.sizeLabel}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        if (chosenModel.id == m.id) {
+                            Text(
+                                m.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(start = 48.dp, bottom = 4.dp),
+                            )
                         }
                     }
+                }
+                if (offerDownload) {
                     Button(
                         onClick = {
                             cancelDownload = false
@@ -170,9 +201,9 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
                             }
                         },
                         modifier = Modifier.padding(top = 8.dp),
-                    ) { Text("Download my brain") }
+                    ) { Text("Download this brain") }
                     Text(
-                        "Downloads once over Wi-Fi (~${chosenModel.approxSizeMb} MB) from the open-model community (Hugging Face). Pause/resume anytime.",
+                        "Downloads once (${chosenModel.sizeLabel}) from the open-model community. Pause and resume anytime. The file stays on this phone.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )

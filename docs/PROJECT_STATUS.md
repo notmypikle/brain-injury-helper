@@ -25,8 +25,12 @@ but is not a usable brain counts as failed, not ready.
 Answer quality: the prompt now asks for concrete steps and a doctor line
 only when symptoms sound severe. The on-screen greeting is not sent back
 to the model. Sampling stays at temperature 0.1 and top-k 50; top-p is 1.0
-and the repetition penalty is off. Replies stop at 180 tokens. The model
-is still LFM3 1.7B int4.
+and the repetition penalty is off. Replies stop at 180 tokens.
+Phones with about 3 GB free are offered Qwen3 4B (about 2.3 GB, public
+download, CPU on the same LiteRT-LM 0.18.1). LFM3 1.7B stays for tight
+memory. Settings shows both sizes and lets her pick. Gemma 3n E4B
+(about 4.9 GB, sign-in required) and Llama 3.2 3B (license sign-in)
+were left out.
 versionCode 14 / 0.5.5. The CI log that said a missing BIH_DEBUG_KEYSTORE
 means a fresh debug key was wrong: debug builds use the committed
 debug.keystore unless that secret is set. The workflow message now says so,
