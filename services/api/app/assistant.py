@@ -179,9 +179,8 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
     (llm.py) before settling for the fallback."""
     message = message.strip()
     for handler in (
-        _timer_intent,
         _recall_intent,
-        _reminder_intent,
+        _schedule_intent,
         _note_intent,
         _when_is_intent,
         _folder_intent,
@@ -219,16 +218,76 @@ def fallback_reply() -> str:
 
 # --- Reminders -------------------------------------------------------------
 
-def _reminder_intent(message: str, conn: sqlite3.Connection) -> str | None:
-    m = REMINDER_RE.search(message)
-    if not m:
+_LEAD_STRIP = re.compile(
+    r"^(?:(?:please|can you|could you|i (?:need|want)(?: you)? to|i'd like(?: you)? to)\s+)+",
+    re.IGNORECASE,
+)
+_NUDGE_RE = re.compile(r"^(?:wake me(?: up)?|ping me|alert me|buzz me)\b", re.IGNORECASE)
+_REMIND_START_RE = re.compile(
+    r"^(?:remind me\s+(?:to|about|in|at|for)|remember to)\b", re.IGNORECASE
+)
+_KIND_RE = re.compile(r"\b(?:reminders?|timers?|alarms?)\b", re.IGNORECASE)
+_SCHEDULE_START_RE = re.compile(
+    r"^(?:(?:set|start|begin|add|create|make|schedule)\b|"
+    r"(?:a |an |the )?(?:reminder|timer|alarm)s?\b|"
+    r"\d+\b|"
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|twenty|thirty|forty|fifty|sixty|ninety|half|a|an)\b)",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_schedule(body: str) -> bool:
+    if _NUDGE_RE.search(body) or _REMIND_START_RE.search(body):
+        return True
+    if not _KIND_RE.search(body):
+        return False
+    asking = body.rstrip().endswith("?") and not re.match(
+        r"(?i)^(?:set|start|begin|add|create|make|schedule|reminder|timer|alarm)\b",
+        body,
+    )
+    if asking:
+        return False
+    return _SCHEDULE_START_RE.search(body) is not None
+
+
+def _task_from(body: str) -> str:
+    text = _normalize_time(body)
+    text = re.sub(r"(?i)(?:\bin\s+)?\d+\s+(?:seconds|minutes|hours)\b", " ", text)
+    text = re.sub(r"(?i)\bat\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\b", " ", text)
+    text = re.sub(r"(?i)\b(?:tomorrow|today)\b", " ", text)
+    while True:
+        nxt = text
+        nxt = re.sub(r"(?i)^\s*(?:set|start|begin|add|create|make|schedule)\s+(?:a |an |the )?", "", nxt)
+        nxt = re.sub(r"(?i)^\s*(?:remind me|remember to)\s+", "", nxt)
+        nxt = re.sub(r"(?i)^\s*(?:a |an |the )?(?:reminders?|timers?|alarms?)\s+", "", nxt)
+        nxt = re.sub(r"(?i)^\s*(?:to|for|in|about|up)\s+", "", nxt)
+        if nxt == text:
+            break
+        text = nxt
+    text = _KIND_RE.sub(" ", text)
+    text = re.sub(r"(?i)\s+\b(?:to|for|in|about|up)$", " ", text)
+    return re.sub(r"\s{2,}", " ", text).strip(" ,.-")
+
+
+def _schedule_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    body = _LEAD_STRIP.sub("", message.strip().rstrip(".!?")).strip()
+    if not _looks_like_schedule(body):
         return None
-    due, task = _extract_time(m.group(1).strip())
+    delta = _duration_delta(body)
+    clock_due, _ = _extract_time(body)
+    due = datetime.now() + delta if delta is not None else clock_due
+    task = _task_from(body)
     if due is None:
+        label = task or "that"
         return (
-            f'Okay — "{task}". When should I remind you? '
+            f'Okay — "{label}". When should I remind you? '
             'For example: "in five minutes", "in 45 minutes", or "at 6:15 pm".'
         )
+    if not task:
+        db.add_reminder(conn, "Timer", due.strftime("%Y-%m-%dT%H:%M:%S"))
+        lead = f"Timer set for {_duration_label(delta)}." if delta is not None else "Timer set."
+        return f"{lead} I'll remind you — {_friendly_time(due)}."
     db.add_reminder(conn, task, due.strftime("%Y-%m-%dT%H:%M:%S"))
     return f"Done! I'll remind you to {task} — {_friendly_time(due)}."
 
@@ -297,18 +356,6 @@ def _duration_label(delta: timedelta) -> str:
     if seconds == 1:
         return "1 second"
     return f"{seconds} seconds"
-
-
-def _timer_intent(message: str, conn: sqlite3.Connection) -> str | None:
-    match = TIMER_FOR_RE.search(message) or TIMER_TAIL_RE.search(message)
-    if not match:
-        return None
-    delta = _duration_delta(match.group(1))
-    if delta is None:
-        return None
-    due = datetime.now() + delta
-    db.add_reminder(conn, "Timer", due.strftime("%Y-%m-%dT%H:%M:%S"))
-    return f"Timer set for {_duration_label(delta)}. I'll remind you — {_friendly_time(due)}."
 
 
 def _recall_intent(message: str, conn: sqlite3.Connection) -> str | None:

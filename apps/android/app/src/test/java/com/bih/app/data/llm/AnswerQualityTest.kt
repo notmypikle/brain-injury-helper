@@ -12,6 +12,8 @@ class AnswerQualityTest {
     fun promptAllowsAGreetingAndLimitsTheSafetyLine() {
         val prompt = LocalLlm.PERSONA
         assertTrue(prompt.contains("You may say hello."))
+        assertTrue(prompt.contains("You can set reminders and timers"))
+        assertTrue(prompt.contains("Never tell them to use the Clock app"))
         assertTrue(prompt.contains("Do not invent a task."))
         assertTrue(prompt.contains("Give only the steps that fit."))
         assertTrue(prompt.contains("severe, sudden, or dangerous"))
@@ -50,5 +52,15 @@ class AnswerQualityTest {
         assertFalse(answer.contains("anything wrong"))
         assertFalse(answer.contains("💙"))
         assertFalse(answer.contains("im_end"))
+    }
+
+    @Test
+    fun aClockAppRefusalIsReplaced() {
+        val answer = LocalLlm.tidyAnswer(
+            "I can't set reminders directly. Try using the Clock app or a reminder app on your phone.",
+        )
+        assertFalse(answer.contains("Clock app"))
+        assertFalse(answer.contains("reminder app"))
+        assertTrue(answer.contains("this phone"))
     }
 }

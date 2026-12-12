@@ -5,6 +5,15 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-12
 
+## ⏱️ v0.5.12 — every way to ask for a reminder (2026-12-12)
+"Set a 6 minute reminder to drink water" and the other everyday ways
+to ask ("add a reminder", "set an alarm for 6 minutes", "wake me up
+in 6 minutes", "6 minute timer") are handled on the phone. They no
+longer fall through to a reply that says to use the Clock app. The
+bottom tabs use a slightly smaller label so "Routines" and "Settings"
+fit without the last letter being cut off. versionCode 21 / 0.5.12.
+The debug signing key is unchanged.
+
 ## 🧒 v0.5.11 — times, routines, and form checklists (2026-12-12)
 "in five minutes" and "set a timer for 5 minutes" now set that exact
 time, including spelled-out numbers and short forms like "20 min".
