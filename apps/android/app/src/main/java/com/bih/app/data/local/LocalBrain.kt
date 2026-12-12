@@ -121,6 +121,13 @@ object LocalBrain {
         """\b(?:reminders?|timers?|alarms?)\b""",
         RegexOption.IGNORE_CASE,
     )
+    private const val COURTESY = """please|pls|thanks|thank you|for me|now"""
+    private val CANCEL_RE = Regex(
+        """^(?:cancel|delete|stop|drop|clear|never mind)\s+""" +
+            """(?:all|that|this|my last|the last|last|my|the)?\s*""" +
+            """(?:reminder|timer|alarm)s?\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val SCHEDULE_START_RE = Regex(
         """^(?:(?:set|start|begin|add|create|make|schedule)\b|""" +
             """(?:a |an |the )?(?:reminder|timer|alarm)s?\b|""" +
@@ -173,6 +180,7 @@ object LocalBrain {
         // Recall before scheduling, so "remind me about my routine?" reads
         // the routine instead of creating a reminder.
         recallIntent(db, message)?.let { return it }
+        cancelIntent(db, message)?.let { return it }
         scheduleIntent(db, message)?.let { return it }
         noteIntent(db, message)?.let { return it }
         timeIntent(message)?.let { return it }
@@ -340,13 +348,66 @@ object LocalBrain {
                     ),
                     "",
                 )
+                .replace(Regex("""^\s*(?:$COURTESY)\s+""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\s+(?:$COURTESY)\s*$""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""^\s*(?:$COURTESY)\s*$""", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("""^\s*(?:to|for|in|about|up)\s+""", RegexOption.IGNORE_CASE), "")
             if (next == text) break
             text = next
         }
         text = KIND_RE.replace(text, " ")
         text = Regex("""\s+\b(?:to|for|in|about|up)$""", RegexOption.IGNORE_CASE).replace(text, " ")
+        text = Regex("""^\s*(?:$COURTESY)\s*$""", RegexOption.IGNORE_CASE).replace(text, "")
+        text = Regex("""\s+(?:$COURTESY)\s*$""", RegexOption.IGNORE_CASE).replace(text, "")
         return text.replace(Regex("""\s{2,}"""), " ").trim(' ', ',', '.', '-')
+    }
+
+    /** "6-minute" for a reply, "6 minute" for the saved title. */
+    private fun spanWords(duration: java.time.Duration, hyphen: Boolean): String {
+        val seconds = duration.seconds
+        val (count, unit) = when {
+            seconds >= 3600 && seconds % 3600 == 0L -> seconds / 3600 to "hour"
+            seconds >= 60 && seconds % 60 == 0L -> seconds / 60 to "minute"
+            else -> seconds to "second"
+        }
+        val join = if (hyphen) "-" else " "
+        return "$count$join$unit"
+    }
+
+    private fun clockOnly(due: LocalDateTime): String =
+        due.format(TIME_FMT).removePrefix("0").lowercase(Locale.ENGLISH)
+
+    private fun cancelIntent(db: LocalDb, message: String): String? {
+        val body = LEAD_STRIP.replace(message.trim().trimEnd('.', '!', '?'), "").trim()
+        val match = CANCEL_RE.find(body) ?: return null
+        val after = body.substring(match.range.last + 1).trim()
+        val follow = Regex("""^and\s+(.+)$""", RegexOption.IGNORE_CASE)
+            .find(after)?.groupValues?.get(1)?.trim()
+        val all = Regex("""\ball\b""", RegexOption.IGNORE_CASE).containsMatchIn(match.value)
+        val open = db.listReminders()
+        val targets = when {
+            open.isEmpty() -> emptyList()
+            all -> open
+            else -> listOf(open.maxBy { it.id })
+        }
+        val canceled = if (targets.isEmpty()) {
+            "You don't have a reminder to cancel."
+        } else {
+            val line = if (targets.size == 1) {
+                val one = targets[0]
+                "Canceled \"${one.text}\" — ${friendlyDue(one.due_at)}."
+            } else {
+                val names = targets.joinToString("; ") { "\"${it.text}\" (${friendlyDue(it.due_at)})" }
+                "Canceled ${targets.size} reminders: $names."
+            }
+            targets.forEach { db.deleteReminder(it.id) }
+            line
+        }
+        if (follow != null) {
+            val scheduled = scheduleIntent(db, follow)
+            if (scheduled != null) return "$canceled $scheduled"
+        }
+        return canceled
     }
 
     private fun scheduleIntent(db: LocalDb, message: String): String? {
@@ -366,6 +427,12 @@ object LocalBrain {
                 "For example: \"in five minutes\", \"in 45 minutes\", or \"at 6:15 pm\"."
         }
         if (task.isBlank()) {
+            val askedReminder = Regex("""\breminders?\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+            if (askedReminder && duration != null) {
+                val title = "${spanWords(duration, hyphen = false)} reminder"
+                db.addReminder(title, due.toString())
+                return "Done! ${spanWords(duration, hyphen = true)} reminder set for ${clockOnly(due)}."
+            }
             db.addReminder("Timer", due.toString())
             val lead = if (duration != null) "Timer set for ${durationLabel(duration)}." else "Timer set."
             return "$lead I'll remind you — ${friendlyTime(due)}."

@@ -56,6 +56,11 @@ internal object FriendlyTime {
     /** Spelled numbers and short units become "5 minutes" style words. */
     fun normalize(raw: String): String {
         var text = raw
+        // "im 5 minutes" is the usual phone typo for "in 5 minutes".
+        text = Regex(
+            """\bim\s+(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety|half)\b""",
+            RegexOption.IGNORE_CASE,
+        ).replace(text) { "in ${it.groupValues[1]}" }
         text = Regex("""\bhalf an hour\b""", RegexOption.IGNORE_CASE).replace(text, "30 minutes")
         text = Regex("""\b(?:a|an)\s+second\b""", RegexOption.IGNORE_CASE).replace(text, "1 second")
         text = Regex("""\b(?:a|an)\s+minute\b""", RegexOption.IGNORE_CASE).replace(text, "1 minute")

@@ -490,6 +490,11 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
             // answered from a script: the on-device model answers them, or
             // the person is told how to download that brain.
             val modelReady = repo.hasOnDeviceModel()
+            val beforeIds = try {
+                repo.listReminders().map { it.id }.toSet()
+            } catch (e: Exception) {
+                emptySet()
+            }
             val local = try { repo.brainReply(text) } catch (e: Exception) { null }
             if (local != null) {
                 messages.add(Message(local.text, fromUser = false, isSafety = local.isSafety))
@@ -543,10 +548,15 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                 messages.add(Message(reply, fromUser = false))
                 replyToUser(reply)
             }
-            // Chat can create reminders — keep their alarms in step right
-            // away, not just when the Today tab opens.
-            try { ReminderScheduler.scheduleAll(context, repo.listReminders()) }
-            catch (e: Exception) { /* the Today tab refreshes them too */ }
+            // Chat can create and cancel reminders. Dropped ones lose their
+            // alarm and WorkManager job here, then the rest are armed again.
+            try {
+                val upcoming = repo.listReminders()
+                (beforeIds - upcoming.map { it.id }.toSet()).forEach { id ->
+                    ReminderScheduler.cancel(context, id)
+                }
+                ReminderScheduler.scheduleAll(context, upcoming)
+            } catch (e: Exception) { /* the Today tab refreshes them too */ }
             ChatState.save()
             busy = false
             listState.animateScrollToItem(messages.size - 1)

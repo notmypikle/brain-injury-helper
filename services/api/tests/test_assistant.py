@@ -141,6 +141,26 @@ def test_spelled_out_minutes_set_a_reminder(client):
     assert client.get("/reminders").json()[0]["text"] == "drink water"
 
 
+def test_please_is_not_the_title_and_cancel_is_real(client):
+    reply = chat(client, "set a 6 minute reminder please")
+    assert "please" not in reply.lower()
+    assert "6-minute reminder set" in reply
+    saved = client.get("/reminders").json()
+    assert saved[-1]["text"] == "6 minute reminder"
+    gone = chat(client, "cancel that reminder")
+    assert "Canceled" in gone
+    assert "6 minute reminder" in gone
+    assert all(item["text"] != "6 minute reminder" for item in client.get("/reminders").json())
+    chat(client, "set a 6 minute reminder please")
+    both = chat(client, "cancel that reminder and set a reminder to drink water im 5 minutes")
+    assert "Canceled" in both
+    assert "drink water" in both
+    assert "please" not in both.lower()
+    texts = [item["text"] for item in client.get("/reminders").json()]
+    assert "drink water" in texts
+    assert "6 minute reminder" not in texts
+
+
 def test_everyday_reminder_phrases_stay_local(client):
     phrases = [
         "set a 6 minute reminder to drink water",

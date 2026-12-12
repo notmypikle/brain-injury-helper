@@ -144,6 +144,45 @@ class KidsFixesTest {
     }
 
     @Test
+    fun pleaseIsNotSavedAndCancelReallyRemovesTheReminder() {
+        val database = db()
+        val polite = LocalBrain.respond(database, "set a 6 minute reminder please")!!
+        assertFalse(polite.text, polite.text.contains("please"))
+        assertFalse(polite.text, polite.text.contains("to please"))
+        assertTrue(polite.text, polite.text.contains("6-minute reminder set"))
+        val saved = database.listReminders().maxBy { it.id }
+        assertEquals("6 minute reminder", saved.text)
+        val delta = Duration.between(LocalDateTime.now(), LocalDateTime.parse(saved.due_at)).seconds
+        assertTrue("$delta", delta in (5 * 60)..(7 * 60))
+
+        val cancel = LocalBrain.respond(database, "cancel that reminder")!!
+        assertTrue(cancel.text, cancel.text.contains("Canceled"))
+        assertTrue(cancel.text, cancel.text.contains("6 minute reminder"))
+        assertTrue(database.listReminders().none { it.id == saved.id })
+
+        val again = LocalBrain.respond(database, "set a 6 minute reminder please")!!
+        assertTrue(again.text.contains("6-minute reminder set"))
+        val old = database.listReminders().maxBy { it.id }
+        val started = LocalDateTime.now()
+        val both = LocalBrain.respond(
+            database,
+            "cancel that reminder and set a reminder to drink water im 5 minutes",
+        )!!
+        assertTrue(both.text, both.text.contains("Canceled"))
+        assertTrue(both.text, both.text.contains("drink water"))
+        assertFalse(both.text, both.text.contains("please"))
+        assertTrue(database.listReminders().none { it.id == old.id })
+        val water = database.listReminders().maxBy { it.id }
+        assertEquals("drink water", water.text)
+        val waterIn = Duration.between(started, LocalDateTime.parse(water.due_at)).seconds
+        assertTrue("$waterIn", waterIn in (4 * 60)..(6 * 60))
+
+        val typo = LocalBrain.respond(database, "remind me to stretch im 10 mins")!!
+        assertTrue(typo.text, typo.text.contains("stretch"))
+        assertFalse(typo.text.contains("When should I remind you"))
+    }
+
+    @Test
     fun askingAboutARoutineDoesNotCreateAReminder() {
         val database = db()
         val asked = LocalBrain.respond(database, "can you remind me about my routine?")!!
