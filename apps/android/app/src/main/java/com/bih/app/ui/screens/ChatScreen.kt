@@ -59,6 +59,7 @@ import com.bih.app.data.local.LocalBrain
 import com.bih.app.notifications.ReminderScheduler
 import com.bih.app.ui.CalmChip
 import com.bih.app.voice.TalkLoop
+import com.bih.app.voice.VoiceHold
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -148,28 +149,10 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
         }
     }
 
-    // --- Text-to-speech (spoken replies) ---
-    var speakReplies by remember { mutableStateOf(true) }
+    // Read-aloud stays off until she turns it on, and that choice is remembered.
+    var speakReplies by remember { mutableStateOf(settingsStore.readRepliesAloud) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
-    DisposableEffect(Unit) {
-        var engine: TextToSpeech? = null
-        engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                engine?.setLanguage(Locale.getDefault())
-            }
-        }
-        tts = engine
-        onDispose {
-            tts = null
-            engine.shutdown()
-        }
-    }
-
-    fun speak(text: String) {
-        if (speakReplies) {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bih-reply")
-        }
-    }
+    var ttsIdleJob by remember { mutableStateOf<Job?>(null) }
 
     // --- Speech-to-text (mic) ---
     val micLauncher = rememberLauncherForActivityResult(
@@ -245,21 +228,55 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
     var applyTalk: (TalkLoop.Event) -> Unit = {}
     var askMic: () -> Unit = {}
 
-    fun speakTalk(text: String) {
-        val engine = tts
-        if (engine == null) {
-            if (talk.phase == TalkLoop.Phase.SPEAKING) applyTalk(TalkLoop.Event.SpeechFinished)
-            return
+    fun releaseTts() {
+        ttsIdleJob?.cancel()
+        ttsIdleJob = null
+        val engine = tts ?: return
+        tts = null
+        runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
+        runCatching { engine.stop() }
+        runCatching { engine.shutdown() }
+    }
+
+    fun scheduleTtsIdle() {
+        ttsIdleJob?.cancel()
+        ttsIdleJob = scope.launch {
+            delay(VoiceHold.QUIET_MS)
+            if (!VoiceHold.holdSpeaker(
+                    inForeground = true,
+                    talkOn = talk.phase != TalkLoop.Phase.OFF,
+                    speaking = false,
+                    readAloud = speakReplies,
+                    quietForMs = VoiceHold.QUIET_MS,
+                )
+            ) {
+                releaseTts()
+            }
         }
-        audioManager.requestAudioFocus(focusRequest)
+    }
+
+    fun ensureTts(): TextToSpeech? {
+        tts?.let { return it }
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                engine?.setLanguage(Locale.getDefault())
+            }
+        }
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post { ttsIdleJob?.cancel() }
+            }
             override fun onDone(utteranceId: String?) {
-                if (utteranceId != "bih-talk") return
                 mainHandler.post {
-                    audioManager.abandonAudioFocusRequest(focusRequest)
-                    if (talk.phase == TalkLoop.Phase.SPEAKING) {
-                        applyTalk(TalkLoop.Event.SpeechFinished)
+                    if (utteranceId == "bih-talk") {
+                        audioManager.abandonAudioFocusRequest(focusRequest)
+                        if (talk.phase == TalkLoop.Phase.SPEAKING) {
+                            applyTalk(TalkLoop.Event.SpeechFinished)
+                        }
+                    }
+                    if (talk.phase == TalkLoop.Phase.OFF) {
+                        if (speakReplies) scheduleTtsIdle() else releaseTts()
                     }
                 }
             }
@@ -271,6 +288,24 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                 onDone(utteranceId)
             }
         })
+        tts = engine
+        return engine
+    }
+
+    fun speak(text: String) {
+        if (!speakReplies || text.isBlank()) return
+        ttsIdleJob?.cancel()
+        ensureTts()?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bih-reply")
+    }
+
+    fun speakTalk(text: String) {
+        ttsIdleJob?.cancel()
+        val engine = ensureTts()
+        if (engine == null) {
+            if (talk.phase == TalkLoop.Phase.SPEAKING) applyTalk(TalkLoop.Event.SpeechFinished)
+            return
+        }
+        audioManager.requestAudioFocus(focusRequest)
         engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bih-talk")
     }
 
@@ -394,20 +429,45 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && talk.phase != TalkLoop.Phase.OFF) {
+            if (event != Lifecycle.Event.ON_STOP) return@LifecycleEventObserver
+            if (talk.phase != TalkLoop.Phase.OFF) {
                 applyTalk(TalkLoop.Event.Stop(TalkLoop.StopReason.BACKGROUND))
             }
+            LocalLlm.setTalkActive(false)
+            ttsIdleJob?.cancel()
+            if (!VoiceHold.holdSpeaker(
+                    inForeground = false,
+                    talkOn = false,
+                    speaking = false,
+                    readAloud = speakReplies,
+                    quietForMs = 0L,
+                )
+            ) {
+                releaseTts()
+            }
+            if (!VoiceHold.holdRecognizer(inForeground = false, talkOn = false)) {
+                destroyRecognizer()
+            }
+            view.keepScreenOn = false
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            LocalLlm.setTalkActive(false)
+            ttsIdleJob?.cancel()
+            releaseTts()
             destroyRecognizer()
             view.keepScreenOn = false
         }
     }
-    DisposableEffect(talk.phase) {
-        view.keepScreenOn = talk.phase != TalkLoop.Phase.OFF
-        onDispose { }
+    LaunchedEffect(talk.phase) {
+        val talking = talk.phase != TalkLoop.Phase.OFF
+        LocalLlm.setTalkActive(talking)
+        if (talking) ttsIdleJob?.cancel()
+        view.keepScreenOn = TalkLoop.keepScreenOn(
+            talk.phase,
+            settingsStore.keepScreenOnDuringTalk,
+        )
     }
 
     val micPermission = rememberLauncherForActivityResult(
@@ -641,8 +701,14 @@ fun ChatScreen(repo: Repository, api: ApiClient, onOpenCalm: () -> Unit) {
                             Text(if (speakReplies) "Read replies aloud: on" else "Read replies aloud: off")
                         },
                         onClick = {
-                            speakReplies = !speakReplies
+                            val next = !speakReplies
+                            speakReplies = next
+                            settingsStore.readRepliesAloud = next
                             menuOpen = false
+                            if (!next && talk.phase == TalkLoop.Phase.OFF) {
+                                ttsIdleJob?.cancel()
+                                releaseTts()
+                            }
                         },
                     )
                     DropdownMenuItem(

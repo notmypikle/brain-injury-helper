@@ -3,6 +3,10 @@ package com.bih.app.data.llm
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.bih.app.data.SettingsStore
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -18,7 +22,11 @@ import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -130,12 +138,46 @@ object LocalLlm {
 
     private var loadedModelId: String? = null
 
+    @Volatile
     var status: Status = Status.NOT_DOWNLOADED
         private set
+    @Volatile
     var statusDetail: String = ""
         private set
 
     private var engine: Engine? = null
+    private val gate = Any()
+    private var generationDepth = 0
+    private var downloadDepth = 0
+    private var talkActive = false
+    private var inBackground = false
+    private var closingEngine = false
+    private var closeToken = 0
+    private var testEngineHeld = false
+    private var cancelIdle: (() -> Unit)? = null
+    private var idleArmedAt = Long.MIN_VALUE
+    private var lifetimeWatching = false
+
+    private val brainScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val releaseScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val defaultIdleSchedule: (Long, () -> Unit) -> () -> Unit = { delayMs, block ->
+        val job = brainScope.launch {
+            delay(delayMs)
+            block()
+        }
+        val cancel: () -> Unit = { job.cancel() }
+        cancel
+    }
+
+    /** Test hook. Production uses the elapsed realtime clock. */
+    internal var idleNow: () -> Long = { SystemClock.elapsedRealtime() }
+
+    /** Test hook. The returned function cancels that one scheduled wake. */
+    internal var idleSchedule: (Long, () -> Unit) -> () -> Unit = defaultIdleSchedule
+
+    /** Test hook. Runs after a reply has taken the generation hold, off the lock. */
+    internal var onGenerationEntered: (() -> Unit)? = null
 
     fun modelDir(context: Context): File = File(context.filesDir, "models")
 
@@ -234,7 +276,23 @@ object LocalLlm {
         model: Model,
         onProgress: (Float) -> Unit,
         isCancelled: () -> Boolean,
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> {
+        beginDownload()
+        try {
+            return withContext(Dispatchers.IO) {
+                downloadBody(context, model, onProgress, isCancelled)
+            }
+        } finally {
+            endDownload()
+        }
+    }
+
+    private fun downloadBody(
+        context: Context,
+        model: Model,
+        onProgress: (Float) -> Unit,
+        isCancelled: () -> Boolean,
+    ): Result<Unit> {
         try {
             status = Status.DOWNLOADING
             modelDir(context).mkdirs()
@@ -256,13 +314,13 @@ object LocalLlm {
                         "okay before it gives out this file, so the download can't start by " +
                         "itself. We're fixing this — the rest of B.I.H. keeps working without it."
                     conn.disconnect()
-                    return@withContext Result.failure(Exception("model host refused ($code)"))
+                    return Result.failure(Exception("model host refused ($code)"))
                 }
                 404 -> {
                     status = Status.NOT_DOWNLOADED
                     statusDetail = "The model file has moved. An app update will carry the fresh address."
                     conn.disconnect()
-                    return@withContext Result.failure(Exception("model file not found (404)"))
+                    return Result.failure(Exception("model file not found (404)"))
                 }
             }
             if (conn.responseCode !in 200..299) {
@@ -270,7 +328,7 @@ object LocalLlm {
                 statusDetail = "The download was refused (code ${conn.responseCode}). " +
                     "Check your internet and try again — pauses and retries are safe."
                 conn.disconnect()
-                return@withContext Result.failure(Exception("http ${conn.responseCode}"))
+                return Result.failure(Exception("http ${conn.responseCode}"))
             }
             // If we asked to resume but the server answered 200 (whole file)
             // instead of 206 (the remainder), appending would CORRUPT the
@@ -297,7 +355,7 @@ object LocalLlm {
                             status = if (downloadedModel(context) != null) Status.READY
                                 else Status.NOT_DOWNLOADED
                             statusDetail = "Download paused — you can resume it anytime."
-                            return@withContext Result.failure(Exception("cancelled"))
+                            return Result.failure(Exception("cancelled"))
                         }
                         out.write(buf, 0, read)
                         digest.update(buf, 0, read)
@@ -312,7 +370,7 @@ object LocalLlm {
                 BrainPin.clearMark(target)
                 status = Status.FAILED
                 statusDetail = BrainPin.MISMATCH
-                return@withContext Result.failure(Exception("sha256 mismatch"))
+                return Result.failure(Exception("sha256 mismatch"))
             }
             // Integrity check: a truncated file would crash the model loader
             // later — refuse it now and say so. (Bug fix 2026-12-01.)
@@ -321,7 +379,7 @@ object LocalLlm {
                 status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
                 statusDetail = "The download came through incomplete, so I removed it. " +
                     "Tap \"Download my brain\" again — it will start fresh."
-                return@withContext Result.failure(Exception("incomplete download"))
+                return Result.failure(Exception("incomplete download"))
             }
             // A 200 that is an HTML error page (or any non-model bytes) must
             // never be renamed into the model slot — the native loader aborts
@@ -331,13 +389,13 @@ object LocalLlm {
                 if (ModelGate.shouldDelete(verdict)) part.delete()
                 status = if (downloadedModel(context) != null) Status.READY else Status.FAILED
                 statusDetail = ModelGate.message(verdict) ?: ModelGate.DAMAGED
-                return@withContext Result.failure(Exception("model file rejected ($verdict)"))
+                return Result.failure(Exception("model file rejected ($verdict)"))
             }
             if (target.exists() && !target.delete()) {
                 status = Status.FAILED
                 statusDetail = "I couldn't replace the old brain file. " +
                     "I'll keep answering with the simple brain."
-                return@withContext Result.failure(Exception("could not replace model file"))
+                return Result.failure(Exception("could not replace model file"))
             }
             if (!part.renameTo(target)) {
                 part.copyTo(target, overwrite = true)
@@ -347,19 +405,23 @@ object LocalLlm {
             status = Status.READY
             statusDetail = if (model.sha256 != null) "Verified." else
                 "Fingerprint (SHA-256): " + gotHash.take(16) + "…"
-            Result.success(Unit)
+            return Result.success(Unit)
         } catch (e: Exception) {
             status = if (downloadedModel(context) != null) Status.READY else Status.NOT_DOWNLOADED
             statusDetail = "Download didn't finish: ${e.message}"
-            Result.failure(e)
+            return Result.failure(e)
         }
     }
 
     /** Loads the model into memory. Takes up to ~30s — always called off
      *  the UI thread. Returns false (and a plain-language [statusDetail])
      *  instead of letting a bad file, a 32-bit phone, or low memory reach
-     *  the native loader. */
+     *  the native loader.
+     *
+     *  An idle or background release closes the engine and leaves the file
+     *  on disk with status ready (not failed). The next call loads it again. */
     suspend fun ensureLoaded(context: Context): Boolean = withContext(Dispatchers.Default) {
+        while (isClosing()) delay(20)
         val model = modelToLoad(context)
         if (model == null) {
             val broken = MODELS.firstOrNull { candidate ->
@@ -385,7 +447,8 @@ object LocalLlm {
             )
             return@withContext false
         }
-        if (engine != null && loadedModelId == model.id) return@withContext true
+        val already = synchronized(gate) { engine != null && loadedModelId == model.id }
+        if (already) return@withContext true
         if (engine != null) unload()
         val file = modelFile(context, model)
         val verdict = ModelGate.inspect(file)
@@ -428,10 +491,12 @@ object LocalLlm {
             )
             created = createdEngine
             createdEngine.initialize()
-            engine = createdEngine
-            loadedModelId = model.id
-            status = Status.LOADED
-            statusDetail = ""
+            synchronized(gate) {
+                engine = createdEngine
+                loadedModelId = model.id
+                status = Status.LOADED
+                statusDetail = ""
+            }
             true
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
@@ -494,14 +559,28 @@ object LocalLlm {
      *  may then try the optional helper. When a file IS present but cannot
      *  be used, returns a plain-language explanation and does not return
      *  null, so the question is not sent off the phone. */
-    suspend fun chat(context: Context, message: String, history: List<Pair<String, String>>): String? =
-        withContext(Dispatchers.Default) {
-            if (downloadedModel(context) == null) return@withContext null
-            if (!ensureLoaded(context)) {
-                return@withContext statusDetail.ifBlank { ModelGate.COULD_NOT_START }
+    suspend fun chat(context: Context, message: String, history: List<Pair<String, String>>): String? {
+        if (downloadedModel(context) == null) return null
+        beginGeneration()
+        try {
+            return withContext(Dispatchers.Default) {
+                chatBody(context, message, history)
             }
-            val e = engine ?: return@withContext statusDetail.ifBlank { ModelGate.COULD_NOT_START }
-            try {
+        } finally {
+            endGeneration()
+        }
+    }
+
+    private suspend fun chatBody(
+        context: Context,
+        message: String,
+        history: List<Pair<String, String>>,
+    ): String? {
+            if (!ensureLoaded(context)) {
+                return statusDetail.ifBlank { ModelGate.COULD_NOT_START }
+            }
+            val e = engine ?: return statusDetail.ifBlank { ModelGate.COULD_NOT_START }
+            return try {
                 val turns = turnsForModel(history)
                 val initial = turns.map { (role, text) ->
                     if (role == "user") Message.user(text) else Message.model(text)
@@ -551,27 +630,242 @@ object LocalLlm {
                 if (t is CancellationException) throw t
                 // The engine may be unusable after a failed generate. Drop it
                 // so the next question can try again, or fail the preflight.
-                runCatching { engine?.close() }
-                engine = null
+                synchronized(gate) {
+                    runCatching { engine?.close() }
+                    engine = null
+                    loadedModelId = null
+                    testEngineHeld = false
+                }
                 val detail = if (t is OutOfMemoryError) ModelGate.LOW_MEMORY else ModelGate.STUMBLE
                 fail(detail)
                 detail
             }
-        }
+    }
 
     fun unload() {
-        try { engine?.close() } catch (e: Exception) { /* closing */ }
-        engine = null
-        loadedModelId = null
-        if (status == Status.LOADED || status == Status.LOADING) status = Status.READY
+        synchronized(gate) {
+            cancelIdleLocked()
+            releaseEngineLocked()
+        }
+    }
+
+    /** Talk is in the middle of a listen / think / speak loop. */
+    fun setTalkActive(active: Boolean) {
+        synchronized(gate) {
+            talkActive = active
+            if (active) cancelIdleLocked() else settleLocked()
+        }
+    }
+
+    /** B.I.H. left the screen. A reply, a download, or Talk keeps the brain. */
+    fun onAppBackground() {
+        synchronized(gate) {
+            inBackground = true
+            if (holdsLocked().busy) {
+                cancelIdleLocked()
+            } else {
+                cancelIdleLocked()
+                releaseEngineLocked()
+            }
+        }
+    }
+
+    /** Back on screen. The next open question loads the brain again. */
+    fun onAppForeground() {
+        synchronized(gate) { inBackground = false }
+    }
+
+    /**
+     * Unload when the process is no longer visible. ProcessLifecycleOwner
+     * waits through a rotation, so turning the phone does not drop the brain.
+     * [onTrimMemory] in the activity is the other path.
+     */
+    fun installLifetimeWatcher() {
+        if (lifetimeWatching) return
+        try {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(
+                LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_START -> onAppForeground()
+                        Lifecycle.Event.ON_STOP -> onAppBackground()
+                        else -> Unit
+                    }
+                },
+            )
+            lifetimeWatching = true
+        } catch (t: Throwable) {
+            // Some test runtimes have no process observer. The activity's
+            // onTrimMemory still releases the brain when the UI is hidden.
+        }
     }
 
     /** Test hook. Does not delete model files. */
     internal fun resetForTests() {
-        unload()
-        status = Status.NOT_DOWNLOADED
-        statusDetail = ""
-        lastPrompt = ""
+        synchronized(gate) {
+            cancelIdleLocked()
+            generationDepth = 0
+            downloadDepth = 0
+            talkActive = false
+            inBackground = false
+            closingEngine = false
+            closeToken++
+            testEngineHeld = false
+            onGenerationEntered = null
+            idleNow = { SystemClock.elapsedRealtime() }
+            idleSchedule = defaultIdleSchedule
+            releaseEngineLocked()
+            status = Status.NOT_DOWNLOADED
+            statusDetail = ""
+            lastPrompt = ""
+        }
+    }
+
+    /** Pretend a model is resident, without starting the native loader. */
+    internal fun markEngineHeldForTests() {
+        synchronized(gate) {
+            testEngineHeld = true
+            status = Status.LOADED
+            loadedModelId = "test"
+        }
+    }
+
+    internal fun engineHeldForTests(): Boolean = synchronized(gate) { engineHeldLocked() }
+
+    /** True when the next [ensureLoaded] is allowed to open the file again. */
+    internal fun readyForReload(): Boolean = synchronized(gate) {
+        !engineHeldLocked() &&
+            !closingEngine &&
+            generationDepth == 0 &&
+            downloadDepth == 0 &&
+            status != Status.FAILED &&
+            status != Status.LOADING &&
+            status != Status.DOWNLOADING
+    }
+
+    internal fun noteReplyFinishedForTests() {
+        synchronized(gate) { settleLocked() }
+    }
+
+    internal fun beginGenerationForTests() = beginGeneration()
+
+    internal fun endGenerationForTests() = endGeneration()
+
+    internal fun beginDownloadForTests() = beginDownload()
+
+    internal fun finishDownloadForTests(finalStatus: Status) {
+        synchronized(gate) { status = finalStatus }
+        endDownload()
+    }
+
+    /** Runs the idle check with the clock's current time. */
+    internal fun fireIdleForTests() {
+        val armedAt = synchronized(gate) { idleArmedAt }
+        onIdleFired(armedAt)
+    }
+
+    private fun beginGeneration() {
+        synchronized(gate) {
+            generationDepth++
+            cancelIdleLocked()
+        }
+        onGenerationEntered?.invoke()
+    }
+
+    private fun endGeneration() {
+        synchronized(gate) {
+            generationDepth = (generationDepth - 1).coerceAtLeast(0)
+            settleLocked()
+        }
+    }
+
+    private fun beginDownload() {
+        synchronized(gate) {
+            downloadDepth++
+            status = Status.DOWNLOADING
+            cancelIdleLocked()
+        }
+    }
+
+    private fun endDownload() {
+        synchronized(gate) {
+            downloadDepth = (downloadDepth - 1).coerceAtLeast(0)
+            // The body sets a finished status on every path. If it never
+            // got that far, don't leave the brain looking busy forever.
+            if (downloadDepth == 0 && status == Status.DOWNLOADING) {
+                status = Status.NOT_DOWNLOADED
+            }
+            settleLocked()
+        }
+    }
+
+    private fun holdsLocked(): BrainIdle.Holds = BrainIdle.Holds(
+        generating = generationDepth > 0,
+        downloading = downloadDepth > 0 || status == Status.DOWNLOADING,
+        loading = status == Status.LOADING || closingEngine,
+        talkActive = talkActive,
+    )
+
+    private fun engineHeldLocked(): Boolean = engine != null || testEngineHeld
+
+    private fun isClosing(): Boolean = synchronized(gate) { closingEngine }
+
+    private fun settleLocked() {
+        if (holdsLocked().busy) {
+            cancelIdleLocked()
+            return
+        }
+        if (inBackground) {
+            cancelIdleLocked()
+            releaseEngineLocked()
+        } else {
+            armIdleLocked()
+        }
+    }
+
+    private fun armIdleLocked() {
+        cancelIdleLocked()
+        if (!engineHeldLocked()) return
+        if (holdsLocked().busy) return
+        val armedAt = idleNow()
+        idleArmedAt = armedAt
+        cancelIdle = idleSchedule(BrainIdle.IDLE_AFTER_REPLY_MS) {
+            onIdleFired(armedAt)
+        }
+    }
+
+    private fun cancelIdleLocked() {
+        cancelIdle?.invoke()
+        cancelIdle = null
+        idleArmedAt = Long.MIN_VALUE
+    }
+
+    private fun onIdleFired(armedAt: Long) {
+        synchronized(gate) {
+            if (armedAt == Long.MIN_VALUE || idleArmedAt != armedAt) return
+            val quiet = idleNow() - armedAt
+            if (BrainIdle.shouldRelease(holdsLocked(), quiet, BrainIdle.Cause.IDLE)) {
+                cancelIdle = null
+                idleArmedAt = Long.MIN_VALUE
+                releaseEngineLocked()
+            }
+        }
+    }
+
+    private fun releaseEngineLocked() {
+        val closing = engine
+        engine = null
+        loadedModelId = null
+        testEngineHeld = false
+        if (status == Status.LOADED || status == Status.LOADING) status = Status.READY
+        if (closing == null) return
+        val token = ++closeToken
+        closingEngine = true
+        releaseScope.launch {
+            runCatching { closing.close() }
+            synchronized(gate) {
+                if (closeToken == token) closingEngine = false
+            }
+        }
     }
 
     private fun fail(detail: String) {

@@ -26,6 +26,8 @@ import java.util.Locale
 // Safety design (risk S12 — this service is powerful by nature):
 //  - It NEVER watches the screen continuously. It only looks when the user
 //    taps the system accessibility button and chooses B.I.H.
+//  - It does not subscribe to window-content events, so scrolling and
+//    typing in other apps do not wake B.I.H.
 //  - It shows a confirmation screen listing every box + value BEFORE
 //    filling anything. Nothing fills silently.
 //  - It only fills boxes that are currently EMPTY — it never overwrites

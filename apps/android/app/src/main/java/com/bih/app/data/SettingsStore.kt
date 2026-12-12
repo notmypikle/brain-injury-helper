@@ -45,6 +45,18 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_TALK_HINT, false)
         set(value) = prefs.edit().putBoolean(KEY_TALK_HINT, value).apply()
 
+    // Off until the person turns it on. Remembered, so chat does not
+    // start speaking again every time Ask B.I.H. opens.
+    var readRepliesAloud: Boolean
+        get() = prefs.getBoolean(KEY_READ_ALOUD, false)
+        set(value) = prefs.edit().putBoolean(KEY_READ_ALOUD, value).apply()
+
+    // Off until the person opts in. Talk used to keep the screen awake
+    // for the whole conversation.
+    var keepScreenOnDuringTalk: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_SCREEN_TALK, false)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_TALK, value).apply()
+
     // Local copy of the paperwork profile, written whenever the app fetches
     // or saves the profile. The autofill service reads ONLY this cache — it
     // never makes network calls while filling a form. Encrypted at rest.
@@ -76,6 +88,8 @@ class SettingsStore(context: Context) {
         private const val KEY_APP_LOCK = "app_lock"
         private const val KEY_SHOW_PROMPT = "show_last_prompt"
         private const val KEY_TALK_HINT = "talk_hint_seen"
+        private const val KEY_READ_ALOUD = "read_replies_aloud"
+        private const val KEY_KEEP_SCREEN_TALK = "keep_screen_on_talk"
         // Default for the real setup (see docs/PHONE_SETUP.md): the API
         // runs in Termux on the SAME phone, so loopback is correct.
         // Emulator developers: use http://10.0.2.2:8000 instead.

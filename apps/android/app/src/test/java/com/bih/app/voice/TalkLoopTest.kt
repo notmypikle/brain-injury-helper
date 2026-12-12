@@ -127,6 +127,16 @@ class TalkLoopTest {
     }
 
     @Test
+    fun screenStaysAwakeOnlyWhenTalkIsOnAndSheOptedIn() {
+        assertFalse(TalkLoop.keepScreenOn(Phase.OFF, optedIn = true))
+        assertFalse(TalkLoop.keepScreenOn(Phase.LISTENING, optedIn = false))
+        assertFalse(TalkLoop.keepScreenOn(Phase.SPEAKING, optedIn = false))
+        assertTrue(TalkLoop.keepScreenOn(Phase.LISTENING, optedIn = true))
+        assertTrue(TalkLoop.keepScreenOn(Phase.THINKING, optedIn = true))
+        assertTrue(TalkLoop.keepScreenOn(Phase.SPEAKING, optedIn = true))
+    }
+
+    @Test
     fun aRealQuestionResetsTheErrorStreak() {
         val afterError = TalkLoop.reduce(
             TalkLoop.reduce(off, Event.Start).state,

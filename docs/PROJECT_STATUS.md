@@ -5,6 +5,25 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-12
 
+## 🔋 v0.5.14 — let the phone rest (2026-12-12)
+The on-device brain unloads after 4 quiet minutes, and when B.I.H.
+leaves the screen. It stays loaded while a reply is being written,
+while a brain file is downloading, and while Talk is on. The next
+open question loads it again.
+
+The accessibility service no longer wakes up on every scroll and
+keystroke in other apps. The accessibility button, Read Lens, and
+autofill still run only when you ask.
+
+Read replies aloud stays off until you turn it on, in Chat or in
+Settings, and it remembers. Talk no longer keeps the screen awake
+unless you turn that on in Settings. Speech and read-aloud let go of
+the microphone and the speaker when you leave, or after they have
+been quiet.
+
+versionCode 23 / 0.5.14. The debug signing key is unchanged
+(`BIH_DEBUG_KEYSTORE` stays unset), so this installs over v0.5.13.
+
 ## 🧹 v0.5.13 — cancel a reminder, and ignore "please" (2026-12-12)
 "Set a 6 minute reminder please" no longer saves the word "please"
 as the reminder. "Cancel that reminder" really removes it, including

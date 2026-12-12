@@ -1,6 +1,7 @@
 package com.bih.app
 
 import android.Manifest
+import android.content.ComponentCallbacks2
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -59,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
 import com.bih.app.data.ApiClient
 import com.bih.app.data.Repository
 import com.bih.app.data.SettingsStore
+import com.bih.app.data.llm.LocalLlm
 import com.bih.app.data.SignatureStore
 import com.bih.app.notifications.ReminderScheduler
 import com.bih.app.ui.screens.*
@@ -88,6 +90,7 @@ private val tabs = listOf(
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LocalLlm.installLifetimeWatcher()
         // Target SDK 36 draws edge-to-edge. Scaffold keeps chat and the
         // tabs clear of the status and navigation bars.
         val bar = android.graphics.Color.parseColor("#161C24")
@@ -131,6 +134,14 @@ class MainActivity : FragmentActivity() {
                     LockGate(onUnlocked = { unlocked = true })
                 }
             }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            LocalLlm.onAppBackground()
         }
     }
 }

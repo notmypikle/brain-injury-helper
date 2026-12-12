@@ -9,7 +9,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +27,16 @@ class LaunchSmokeTest {
 
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun freshVoicePrefs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("bih_settings", Context.MODE_PRIVATE)
+            .edit()
+            .remove("read_replies_aloud")
+            .remove("keep_screen_on_talk")
+            .commit()
+    }
 
     @Test
     fun mainActivityOpensChat() {
@@ -40,7 +53,7 @@ class LaunchSmokeTest {
 
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Clear chat").assertIsDisplayed()
-        compose.onNodeWithText("Read replies aloud: on").assertIsDisplayed()
+        compose.onNodeWithText("Read replies aloud: off").assertIsDisplayed()
         compose.onNodeWithText("Talk").assertIsDisplayed()
         compose.onNodeWithText("Show the last prompt: off").assertIsDisplayed()
         compose.onNodeWithText("Clear chat").performClick()

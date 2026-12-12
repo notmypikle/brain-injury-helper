@@ -14,8 +14,8 @@ android {
         minSdk = 26
         // API 36 is required for new Google Play apps.
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.5.13"
+        versionCode = 23
+        versionName = "0.5.14"
     }
 
     val uploadStore = System.getenv("BIH_UPLOAD_STORE_FILE")
@@ -153,6 +153,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+    // ProcessLifecycleOwner: unload the on-device brain when B.I.H. is
+    // backgrounded, without treating a rotation as leaving the app.
+    implementation("androidx.lifecycle:lifecycle-process:2.8.4")
     // App lock (user request 2026-12-04): fingerprint or phone passcode
     // before B.I.H. opens. BiometricPrompt needs a FragmentActivity — NOT
     // AppCompatActivity: Theme.BIH isn't an AppCompat theme and

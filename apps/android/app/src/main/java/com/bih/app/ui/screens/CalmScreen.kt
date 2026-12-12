@@ -10,6 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bih.app.data.ApiClient
 import java.util.Locale
 
@@ -50,7 +53,16 @@ fun CalmScreen(api: ApiClient, onBack: () -> Unit) {
     }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
-    DisposableEffect(Unit) {
+
+    fun releaseTts() {
+        val engine = tts ?: return
+        tts = null
+        runCatching { engine.stop() }
+        runCatching { engine.shutdown() }
+    }
+
+    fun ensureTts(): TextToSpeech? {
+        tts?.let { return it }
         var engine: TextToSpeech? = null
         engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -58,15 +70,27 @@ fun CalmScreen(api: ApiClient, onBack: () -> Unit) {
             }
         }
         tts = engine
+        return engine
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                readAloud = false
+                releaseTts()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            tts = null
-            engine.shutdown()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            releaseTts()
         }
     }
 
     LaunchedEffect(index, readAloud, steps) {
         if (readAloud) {
-            tts?.speak(steps[index], TextToSpeech.QUEUE_FLUSH, null, "bih-calm")
+            ensureTts()?.speak(steps[index], TextToSpeech.QUEUE_FLUSH, null, "bih-calm")
         }
     }
 
@@ -101,7 +125,7 @@ fun CalmScreen(api: ApiClient, onBack: () -> Unit) {
         }
         TextButton(onClick = {
             readAloud = !readAloud
-            if (!readAloud) tts?.stop()
+            if (!readAloud) releaseTts()
         }) {
             Text(if (readAloud) "Stop reading aloud" else "Read steps aloud")
         }

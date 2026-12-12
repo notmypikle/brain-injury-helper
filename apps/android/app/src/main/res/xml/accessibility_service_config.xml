@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- onAccessibilityEvent is empty. Content-change events were waking B.I.H.
+     on every scroll and keystroke in every app. The accessibility button,
+     Read Lens, and screen fill read the window only when the person asks.
+     Window-state events are the smallest subscription that keeps the
+     service bound, and the long timeout coalesces them. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagRequestAccessibilityButton"
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="true"
-    android:notificationTimeout="100"
+    android:notificationTimeout="10000"
     android:description="@string/a11y_service_description" />
