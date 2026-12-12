@@ -180,6 +180,7 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
     message = message.strip()
     for handler in (
         _recall_intent,
+        _cancel_intent,
         _schedule_intent,
         _note_intent,
         _when_is_intent,
@@ -227,6 +228,13 @@ _REMIND_START_RE = re.compile(
     r"^(?:remind me\s+(?:to|about|in|at|for)|remember to)\b", re.IGNORECASE
 )
 _KIND_RE = re.compile(r"\b(?:reminders?|timers?|alarms?)\b", re.IGNORECASE)
+_COURTESY = r"please|pls|thanks|thank you|for me|now"
+_CANCEL_RE = re.compile(
+    r"^(?:cancel|delete|stop|drop|clear|never mind)\s+"
+    r"(?:all|that|this|my last|the last|last|my|the)?\s*"
+    r"(?:reminder|timer|alarm)s?\b",
+    re.IGNORECASE,
+)
 _SCHEDULE_START_RE = re.compile(
     r"^(?:(?:set|start|begin|add|create|make|schedule)\b|"
     r"(?:a |an |the )?(?:reminder|timer|alarm)s?\b|"
@@ -261,13 +269,69 @@ def _task_from(body: str) -> str:
         nxt = re.sub(r"(?i)^\s*(?:set|start|begin|add|create|make|schedule)\s+(?:a |an |the )?", "", nxt)
         nxt = re.sub(r"(?i)^\s*(?:remind me|remember to)\s+", "", nxt)
         nxt = re.sub(r"(?i)^\s*(?:a |an |the )?(?:reminders?|timers?|alarms?)\s+", "", nxt)
+        nxt = re.sub(rf"(?i)^\s*(?:{_COURTESY})\s+", "", nxt)
+        nxt = re.sub(rf"(?i)\s+(?:{_COURTESY})\s*$", "", nxt)
+        nxt = re.sub(rf"(?i)^\s*(?:{_COURTESY})\s*$", "", nxt)
         nxt = re.sub(r"(?i)^\s*(?:to|for|in|about|up)\s+", "", nxt)
         if nxt == text:
             break
         text = nxt
     text = _KIND_RE.sub(" ", text)
     text = re.sub(r"(?i)\s+\b(?:to|for|in|about|up)$", " ", text)
+    text = re.sub(rf"(?i)^\s*(?:{_COURTESY})\s*$", "", text)
+    text = re.sub(rf"(?i)\s+(?:{_COURTESY})\s*$", "", text)
     return re.sub(r"\s{2,}", " ", text).strip(" ,.-")
+
+
+def _span_words(delta: timedelta, hyphen: bool) -> str:
+    seconds = int(delta.total_seconds())
+    if seconds >= 3600 and seconds % 3600 == 0:
+        count, unit = seconds // 3600, "hour"
+    elif seconds >= 60 and seconds % 60 == 0:
+        count, unit = seconds // 60, "minute"
+    else:
+        count, unit = seconds, "second"
+    join = "-" if hyphen else " "
+    return f"{count}{join}{unit}"
+
+
+def _clock_only(due: datetime) -> str:
+    return due.strftime("%I:%M %p").lstrip("0").lower()
+
+
+def _cancel_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    body = _LEAD_STRIP.sub("", message.strip().rstrip(".!?")).strip()
+    match = _CANCEL_RE.search(body)
+    if not match:
+        return None
+    after = body[match.end():].strip()
+    follow_match = re.match(r"(?i)^and\s+(.+)$", after)
+    follow = follow_match.group(1).strip() if follow_match else None
+    open_items = db.list_reminders(conn)
+    if re.search(r"(?i)\ball\b", match.group(0)):
+        targets = open_items
+    elif open_items:
+        targets = [max(open_items, key=lambda item: item["id"])]
+    else:
+        targets = []
+    if not targets:
+        canceled = "You don't have a reminder to cancel."
+    else:
+        if len(targets) == 1:
+            one = targets[0]
+            canceled = f"Canceled \"{one['text']}\" — {_friendly_due(one['due_at'])}."
+        else:
+            names = "; ".join(
+                f"\"{item['text']}\" ({_friendly_due(item['due_at'])})" for item in targets
+            )
+            canceled = f"Canceled {len(targets)} reminders: {names}."
+        for item in targets:
+            db.delete_reminder(conn, item["id"])
+    if follow:
+        scheduled = _schedule_intent(follow, conn)
+        if scheduled:
+            return f"{canceled} {scheduled}"
+    return canceled
 
 
 def _schedule_intent(message: str, conn: sqlite3.Connection) -> str | None:
@@ -285,6 +349,10 @@ def _schedule_intent(message: str, conn: sqlite3.Connection) -> str | None:
             'For example: "in five minutes", "in 45 minutes", or "at 6:15 pm".'
         )
     if not task:
+        if re.search(r"(?i)\breminders?\b", body) and delta is not None:
+            title = f"{_span_words(delta, hyphen=False)} reminder"
+            db.add_reminder(conn, title, due.strftime("%Y-%m-%dT%H:%M:%S"))
+            return f"Done! {_span_words(delta, hyphen=True)} reminder set for {_clock_only(due)}."
         db.add_reminder(conn, "Timer", due.strftime("%Y-%m-%dT%H:%M:%S"))
         lead = f"Timer set for {_duration_label(delta)}." if delta is not None else "Timer set."
         return f"{lead} I'll remind you — {_friendly_time(due)}."
@@ -309,7 +377,13 @@ def _word_number(raw: str) -> int | None:
 
 def _normalize_time(raw: str) -> str:
     """Spelled numbers and short units become '5 minutes' style words."""
-    text = re.sub(r"(?i)\bhalf an hour\b", "30 minutes", raw)
+    text = re.sub(
+        r"(?i)\bim\s+(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|"
+        r"eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety|half)\b",
+        r"in \1",
+        raw,
+    )
+    text = re.sub(r"(?i)\bhalf an hour\b", "30 minutes", text)
     text = re.sub(r"(?i)\b(?:a|an)\s+second\b", "1 second", text)
     text = re.sub(r"(?i)\b(?:a|an)\s+minute\b", "1 minute", text)
     text = re.sub(r"(?i)\b(?:a|an)\s+hour\b", "1 hour", text)

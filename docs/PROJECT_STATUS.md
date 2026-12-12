@@ -5,6 +5,13 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-12
 
+## 🧹 v0.5.13 — cancel a reminder, and ignore "please" (2026-12-12)
+"Set a 6 minute reminder please" no longer saves the word "please"
+as the reminder. "Cancel that reminder" really removes it, including
+its alarm, and "cancel that reminder and set a reminder to drink
+water im 5 minutes" does both. "im 5 minutes" is read as "in 5
+minutes". versionCode 22 / 0.5.13. The debug signing key is unchanged.
+
 ## ⏱️ v0.5.12 — every way to ask for a reminder (2026-12-12)
 "Set a 6 minute reminder to drink water" and the other everyday ways
 to ask ("add a reminder", "set an alarm for 6 minutes", "wake me up
