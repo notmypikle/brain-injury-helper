@@ -36,6 +36,10 @@ class KidsUiTest {
             action!!.action!!.invoke(results)
             val lines = results.sumOf { it.lineCount }
             assertEquals("$label wrapped onto $lines lines", 1, lines)
+            assertTrue(
+                "$label was not given the full tab",
+                results.all { it.layoutInput.constraints.maxWidth >= node.size.width - 2 },
+            )
         }
     }
 

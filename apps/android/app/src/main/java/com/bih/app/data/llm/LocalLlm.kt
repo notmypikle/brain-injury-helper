@@ -465,6 +465,11 @@ object LocalLlm {
             "Three or four short sentences is enough. Do not change the subject.\n" +
             "No emoji. Do not say \"let me know\" or \"what's on your mind\". " +
             "Do not offer a reminder, a note, or paperwork unless they asked.\n" +
+            "You can set reminders and timers on this phone. The app does that itself. " +
+            "Never say you cannot set a reminder, a timer, or an alarm. " +
+            "Never tell them to use the Clock app or another reminder app. " +
+            "If they asked for one and you are the one answering, tell them to say it " +
+            "in one short line, like \"set a 6 minute reminder to drink water\".\n" +
             "This is not a diagnosis. Mention a doctor or emergency help only if " +
             "the symptoms sound severe, sudden, or dangerous, or they ask what " +
             "illness they have.\n" +
@@ -604,7 +609,16 @@ object LocalLlm {
             """(?i)(?:\s*(?:let me know(?: what's on your mind)?[.!?]?|what(?:'s| is) on your mind[.!?]?|i(?:'m| am) here(?: for you)?[.!?]?))+[\s]*$""",
         )
         text = trailing.replace(text, "")
-        return text.replace(Regex("""[ \t]{2,}"""), " ").replace(Regex("""\n{3,}"""), "\n\n").trim()
+        text = text.replace(Regex("""[ \t]{2,}"""), " ").replace(Regex("""\n{3,}"""), "\n\n").trim()
+        val refusesReminder = Regex(
+            """(?i)(can'?t|cannot|unable to)\s+set\s+(a\s+|an\s+)?(reminder|timer|alarm)|""" +
+                """\bclock app\b|\breminder app\b""",
+        )
+        if (refusesReminder.containsMatchIn(text)) {
+            return "I can set that on this phone. Say it in one short line, " +
+                "like \"set a 6 minute reminder to drink water\"."
+        }
+        return text
     }
 
     /** What the runtime rendered, which is what the model actually reads.

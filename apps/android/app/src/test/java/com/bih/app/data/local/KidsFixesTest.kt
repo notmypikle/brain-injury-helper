@@ -93,6 +93,57 @@ class KidsFixesTest {
     }
 
     @Test
+    fun everydayReminderPhrasesStayOnThePhone() {
+        val phrases = listOf(
+            "set a 6 minute reminder to drink water",
+            "set a five minute reminder for laundry",
+            "set a reminder for 6 minutes to drink water",
+            "set a reminder to drink water in 6 minutes",
+            "add a 6 minute reminder to drink water",
+            "create a reminder to drink water in 6 minutes",
+            "make a reminder to drink water in 6 minutes",
+            "schedule a reminder for 6 minutes to drink water",
+            "6 minute reminder to drink water",
+            "remind me in 6 minutes to drink water",
+        )
+        val database = db()
+        for (phrase in phrases) {
+            val before = LocalDateTime.now()
+            val reply = LocalBrain.respond(database, phrase)!!
+            assertTrue(reply.text, reply.text.contains("Done"))
+            assertTrue(reply.text, reply.text.contains("drink water") || reply.text.contains("laundry"))
+            assertFalse(reply.text, reply.text.contains("Clock app"))
+            assertFalse(reply.text, reply.text.contains("When should I remind you"))
+            val saved = database.listReminders().maxBy { it.id }
+            assertFalse(saved.text, saved.text.contains("reminder"))
+            val due = LocalDateTime.parse(saved.due_at)
+            val delta = Duration.between(before, due).seconds
+            val expected = if (phrase.contains("five")) 5L * 60 else 6L * 60
+            assertTrue("$phrase was $delta seconds out", delta in (expected - 15)..(expected + 15))
+        }
+        val bare = listOf(
+            "set an alarm for 6 minutes",
+            "set a 6 minute alarm",
+            "6 minute timer",
+            "timer 6 minutes",
+        )
+        for (phrase in bare) {
+            val reply = LocalBrain.respond(database, phrase)!!
+            assertTrue(reply.text, reply.text.contains("Timer set for 6 minutes"))
+            assertFalse(reply.text, reply.text.contains("Clock app"))
+        }
+        val wake = LocalBrain.respond(database, "wake me up in 6 minutes")!!
+        assertTrue(wake.text, wake.text.contains("wake me up"))
+        val ping = LocalBrain.respond(database, "ping me in 6 minutes")!!
+        assertTrue(ping.text, ping.text.contains("ping me"))
+        val alert = LocalBrain.respond(database, "alert me in 6 minutes")!!
+        assertTrue(alert.text, alert.text.contains("alert me"))
+        val needsTime = LocalBrain.respond(database, "create a reminder to drink water")!!
+        assertTrue(needsTime.text, needsTime.text.contains("When should I remind you"))
+        assertFalse(needsTime.text.contains("Clock app"))
+    }
+
+    @Test
     fun askingAboutARoutineDoesNotCreateAReminder() {
         val database = db()
         val asked = LocalBrain.respond(database, "can you remind me about my routine?")!!

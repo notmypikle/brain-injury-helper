@@ -141,6 +141,35 @@ def test_spelled_out_minutes_set_a_reminder(client):
     assert client.get("/reminders").json()[0]["text"] == "drink water"
 
 
+def test_everyday_reminder_phrases_stay_local(client):
+    phrases = [
+        "set a 6 minute reminder to drink water",
+        "set a five minute reminder for laundry",
+        "set a reminder for 6 minutes to drink water",
+        "set a reminder to drink water in 6 minutes",
+        "add a 6 minute reminder to drink water",
+        "make a reminder to drink water in 6 minutes",
+        "schedule a reminder for 6 minutes to drink water",
+        "6 minute reminder to drink water",
+        "remind me in 6 minutes to drink water",
+        "set an alarm for 6 minutes",
+        "set a 6 minute alarm",
+        "6 minute timer",
+        "timer 6 minutes",
+        "wake me up in 6 minutes",
+        "ping me in 6 minutes",
+        "alert me in 6 minutes",
+    ]
+    for phrase in phrases:
+        reply = chat(client, phrase)
+        assert "Clock app" not in reply
+        assert "When should I remind you" not in reply
+        assert "Timer set" in reply or "Done" in reply
+    asked = chat(client, "create a reminder to drink water")
+    assert "When should I remind you" in asked
+    assert "Clock app" not in asked
+
+
 def test_timer_phrases_set_that_duration(client):
     reply = chat(client, "set a timer for 5 minutes")
     assert "Timer set for 5 minutes" in reply
