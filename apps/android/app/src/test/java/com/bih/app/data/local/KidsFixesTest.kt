@@ -1,0 +1,120 @@
+package com.bih.app.data.local
+
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** Flexible times, timers, and "remind me about my routine" read-back. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class KidsFixesTest {
+
+    private fun db() = LocalDb(ApplicationProvider.getApplicationContext())
+
+    @Test
+    fun spelledOutAndShortTimesSetThatDuration() {
+        val phrases = listOf(
+            "remind me to drink water in five minutes" to 5L,
+            "remind me to drink water in 1 min" to 1L,
+            "remind me to drink water in 45 minutes" to 45L,
+            "remind me to drink water in ten minutes" to 10L,
+            "remind me to drink water in half an hour" to 30L,
+            "remind me to drink water in a minute" to 1L,
+            "remind me to drink water in an hour" to 60L,
+            "remind me to drink water in two hours" to 120L,
+            "remind me to drink water in 2 hours" to 120L,
+        )
+        val database = db()
+        for ((phrase, minutes) in phrases) {
+            val before = LocalDateTime.now()
+            val reply = LocalBrain.respond(database, phrase)!!
+            assertTrue(reply.text, reply.text.contains("Done"))
+            assertFalse(reply.text, reply.text.contains("When should I remind you"))
+            val due = LocalDateTime.parse(database.listReminders().maxBy { it.id }.due_at)
+            val delta = Duration.between(before, due).seconds
+            val expected = minutes * 60
+            assertTrue("$phrase was $delta seconds out", delta in (expected - 30)..(expected + 30))
+        }
+    }
+
+    @Test
+    fun clockTimesAndTomorrowAreAccepted() {
+        val database = db()
+        val afternoon = LocalBrain.respond(database, "remind me to take meds at 6:15 pm")!!
+        assertTrue(afternoon.text, afternoon.text.contains("6:15 pm"))
+        assertFalse(afternoon.text.contains("When should I remind you"))
+        val morning = LocalBrain.respond(database, "remind me to wake up at 7am")!!
+        assertTrue(morning.text, morning.text.contains("7:00 am"))
+        val tomorrow = LocalBrain.respond(database, "remind me to call tomorrow at 9")!!
+        assertTrue(tomorrow.text.contains("Done"))
+        val due = LocalDateTime.parse(database.listReminders().maxBy { it.id }.due_at)
+        assertEquals(LocalDate.now().plusDays(1), due.toLocalDate())
+        assertEquals(9, due.hour)
+        assertNotNull(LocalBrain.parseDue("in five minutes"))
+        assertNotNull(LocalBrain.parseDue("in 1 min"))
+        assertNotNull(LocalBrain.parseDue("tomorrow at 9"))
+    }
+
+    @Test
+    fun timerPhrasesSetThatExactDuration() {
+        val phrases = listOf(
+            "set a timer for 5 minutes" to (5L * 60),
+            "five minute timer" to (5L * 60),
+            "start a 90 second timer" to 90L,
+            "timer for 20 min" to (20L * 60),
+        )
+        val database = db()
+        for ((phrase, seconds) in phrases) {
+            val before = LocalDateTime.now()
+            val reply = LocalBrain.respond(database, phrase)!!
+            assertTrue(reply.text, reply.text.contains("Timer set"))
+            assertFalse(reply.text, reply.text.contains("When should I remind you"))
+            val saved = database.listReminders().maxBy { it.id }
+            assertEquals("Timer", saved.text)
+            val due = LocalDateTime.parse(saved.due_at)
+            val delta = Duration.between(before, due).seconds
+            assertTrue("$phrase was $delta seconds out", delta in (seconds - 5)..(seconds + 5))
+        }
+        val five = LocalBrain.respond(database, "set a timer for 5 minutes")!!
+        assertTrue(five.text, five.text.contains("5 minutes"))
+        val ninety = LocalBrain.respond(database, "start a 90 second timer")!!
+        assertTrue(ninety.text, ninety.text.contains("90 seconds"))
+        val twenty = LocalBrain.respond(database, "timer for 20 min")!!
+        assertTrue(twenty.text, twenty.text.contains("20 minutes"))
+    }
+
+    @Test
+    fun askingAboutARoutineDoesNotCreateAReminder() {
+        val database = db()
+        val asked = LocalBrain.respond(database, "can you remind me about my routine?")!!
+        assertFalse(asked.text, asked.text.contains("When should I remind you"))
+        assertTrue(asked.text, asked.text.contains("routine", ignoreCase = true))
+        val what = LocalBrain.respond(database, "what is my routine")!!
+        assertTrue(what.text.contains("routine", ignoreCase = true))
+        assertFalse(what.text.contains("When should I remind you"))
+        val which = LocalBrain.respond(database, "remind me what my routines are")!!
+        assertFalse(which.text.contains("When should I remind you"))
+        val saved = LocalBrain.respond(database, "remind me what I saved")!!
+        assertFalse(saved.text, saved.text.contains("When should I remind you"))
+        assertTrue(saved.text.contains("note", ignoreCase = true) || saved.text.contains("saved"))
+        val dentist = LocalBrain.respond(database, "remind me about the dentist at 9 am")!!
+        assertTrue(dentist.text, dentist.text.contains("Done"))
+        assertTrue(dentist.text.contains("dentist"))
+    }
+
+    @Test
+    fun everyGuideListsTheQuestionsItWillAsk() {
+        for (guide in LocalPaperwork.checklists()) {
+            assertTrue(guide.title, guide.asks.isNotEmpty())
+        }
+    }
+}

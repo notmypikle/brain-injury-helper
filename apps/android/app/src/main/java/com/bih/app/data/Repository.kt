@@ -67,6 +67,18 @@ class Repository(private val appContext: Context) {
 
     fun paperworkChecklists(): List<PaperworkChecklist> = LocalPaperwork.checklists()
 
+    fun checklistChecked(checklistId: String): Set<String> = db.checklistChecked(checklistId)
+
+    /** A ticked gather-list item. The database keeps it, and an encrypted
+     *  copy is written beside the other private settings. */
+    fun setChecklistChecked(checklistId: String, item: String, checked: Boolean) {
+        db.setChecklistItem(checklistId, item, checked)
+        runCatching {
+            val joined = db.checklistChecked(checklistId).joinToString("\n")
+            SettingsStore(appContext).putEncrypted("checks_$checklistId", joined)
+        }
+    }
+
     suspend fun fillPaperwork(templateId: String, values: Map<String, String>): PaperworkDocument = io {
         val profile = db.getProfile().ifEmpty { OnDeviceProfile.load(appContext) }
         val rendered = LocalPaperwork.render(templateId, profile, values)

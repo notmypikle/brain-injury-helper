@@ -105,7 +105,42 @@ object LocalBrain {
         """\b(usually|worse|better|best|tips?|help|should|after|during|before|time|way|do|for|with|about|good|right)\b""",
         RegexOption.IGNORE_CASE,
     )
-    private val IN_MINUTES_RE = Regex("""\bin (\d+) (minute|hour)s?\b""", RegexOption.IGNORE_CASE)
+    private val IN_MINUTES_RE = Regex(
+        """\bin (\d+) (seconds|minutes|hours)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TIMER_FOR_RE = Regex(
+        "^$LEAD(?:set |start |begin )?(?:a |an |the )?(?:timer(?: for)?|alarm for) (.+?)\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TIMER_TAIL_RE = Regex(
+        "^$LEAD(?:set |start |begin )?(?:a |an |the )?(.+?) timers?\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECALL_ROUTINE_RE = Regex(
+        "^$LEAD(?:" +
+            "remind me about (?:my |the )?routines?|" +
+            "remind me what (?:my |the )?routines? are|" +
+            "what(?:'s| is| are) (?:my |the )?routines?|" +
+            "show(?: me)? (?:my |the )?routines?" +
+            ")\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECALL_NOTES_RE = Regex(
+        "^$LEAD(?:" +
+            "remind me what I (?:wrote|saved|noted)|" +
+            "remind me about (?:my |the )?notes?|" +
+            "what did I (?:write|save|note)" +
+            ")\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECALL_REMINDERS_RE = Regex(
+        "^$LEAD(?:" +
+            "remind me about (?:my |the )?reminders?|" +
+            "remind me what (?:my |the )?reminders? are" +
+            ")\\s*[.!?]*${'$'}",
+        RegexOption.IGNORE_CASE,
+    )
     private val AT_TIME_RE = Regex(
         """\bat (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""", RegexOption.IGNORE_CASE,
     )
@@ -123,6 +158,8 @@ object LocalBrain {
     }
 
     private fun matchIntent(db: LocalDb, message: String): String? {
+        timerIntent(db, message)?.let { return it }
+        recallIntent(db, message)?.let { return it }
         reminderIntent(db, message)?.let { return it }
         noteIntent(db, message)?.let { return it }
         timeIntent(message)?.let { return it }
@@ -141,7 +178,7 @@ object LocalBrain {
      *  9 am". Returns null when anything is left over we don't understand —
      *  better to ask than to guess the wrong time. */
     fun parseDue(text: String): LocalDateTime? {
-        var t = text.trim()
+        var t = FriendlyTime.normalize(text.trim())
         if (t.isEmpty()) return null
         // "p.m." → "pm"
         t = Regex("""\b([ap])\.m\.""", RegexOption.IGNORE_CASE)
@@ -149,7 +186,9 @@ object LocalBrain {
         // "tomorrow 9 am" → "tomorrow at 9 am" (the Today screen itself
         // suggests this format — bug fix port 2026-11-30).
         Regex("""^(tomorrow|today)\s+(.+)${'$'}""", RegexOption.IGNORE_CASE).find(t)?.let { m ->
-            t = "${m.groupValues[1]} at ${m.groupValues[2]}"
+            val rest = m.groupValues[2].trim()
+            val clock = if (rest.startsWith("at ", ignoreCase = true)) rest else "at $rest"
+            t = "${m.groupValues[1]} $clock"
         }
         // "today" = no date change
         t = Regex("""\btoday\b""", RegexOption.IGNORE_CASE).replace(t, "").trim()
@@ -165,15 +204,16 @@ object LocalBrain {
     /** Pulls a time phrase out of task text. Returns (due, remaining task). */
     private fun extractTime(textIn: String): Pair<LocalDateTime?, String> {
         val now = LocalDateTime.now()
-        var text = textIn
+        var text = FriendlyTime.normalize(textIn)
         var due: LocalDateTime? = null
 
         IN_MINUTES_RE.find(text)?.let { m ->
             val amount = m.groupValues[1].toLong()
-            due = if (m.groupValues[2].lowercase().startsWith("minute")) {
-                now.plusMinutes(amount)
-            } else {
-                now.plusHours(amount)
+            val unit = m.groupValues[2].lowercase()
+            due = when {
+                unit.startsWith("second") -> now.plusSeconds(amount)
+                unit.startsWith("hour") -> now.plusHours(amount)
+                else -> now.plusMinutes(amount)
             }
             text = (text.substring(0, m.range.first) + text.substring(m.range.last + 1)).trim()
         }
@@ -223,6 +263,50 @@ object LocalBrain {
         dueAt
     }
 
+    // --- Timers and recall (before creating a new reminder) -------------------
+
+    private fun durationLabel(duration: java.time.Duration): String {
+        val seconds = duration.seconds
+        return when {
+            seconds >= 3600 && seconds % 3600 == 0L -> {
+                val hours = seconds / 3600
+                if (hours == 1L) "1 hour" else "$hours hours"
+            }
+            seconds >= 60 && seconds % 60 == 0L -> {
+                val minutes = seconds / 60
+                if (minutes == 1L) "1 minute" else "$minutes minutes"
+            }
+            seconds == 1L -> "1 second"
+            else -> "$seconds seconds"
+        }
+    }
+
+    private fun timerIntent(db: LocalDb, message: String): String? {
+        val phrase = TIMER_FOR_RE.find(message)?.groupValues?.get(1)
+            ?: TIMER_TAIL_RE.find(message)?.groupValues?.get(1)
+            ?: return null
+        val duration = FriendlyTime.duration(phrase) ?: return null
+        val due = FriendlyTime.plus(LocalDateTime.now(), duration)
+        db.addReminder("Timer", due.toString())
+        return "Timer set for ${durationLabel(duration)}. I'll remind you — ${friendlyTime(due)}."
+    }
+
+    private fun recallIntent(db: LocalDb, message: String): String? {
+        if (RECALL_ROUTINE_RE.containsMatchIn(message)) {
+            val routines = db.listRoutines()
+            if (routines.isEmpty()) {
+                return "No routines yet. Make one in the Routines tab and I'll walk you through it."
+            }
+            return routines.joinToString("\n\n") { routine ->
+                val steps = routine.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
+                "Your ${routine.name} routine:\n$steps"
+            }
+        }
+        if (RECALL_NOTES_RE.containsMatchIn(message)) return notesListIntent(db, "my notes")
+        if (RECALL_REMINDERS_RE.containsMatchIn(message)) return listDayIntent(db, "my reminders")
+        return null
+    }
+
     // --- Reminders -----------------------------------------------------------
 
     private fun reminderIntent(db: LocalDb, message: String): String? {
@@ -230,7 +314,7 @@ object LocalBrain {
         val (due, task) = extractTime(m.groupValues[1].trim())
         if (due == null) {
             return "Okay — \"$task\". When should I remind you? " +
-                "For example: \"in 30 minutes\" or \"at 6 pm\"."
+                "For example: \"in five minutes\", \"in 45 minutes\", or \"at 6:15 pm\"."
         }
         db.addReminder(task, due.toString())
         return "Done! I'll remind you to $task — ${friendlyTime(due)}."

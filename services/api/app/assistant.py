@@ -71,7 +71,75 @@ WHEN_IS_BLOCKED = re.compile(
     r"\b(usually|worse|better|best|tips?|help|should|after|during|before|time|way|do|for|with|about|good|right)\b",
     re.IGNORECASE,
 )
-IN_MINUTES_RE = re.compile(r"\bin (\d+) (minute|hour)s?\b", re.IGNORECASE)
+IN_MINUTES_RE = re.compile(r"\bin (\d+) (seconds|minutes|hours)\b", re.IGNORECASE)
+TIMER_FOR_RE = re.compile(
+    rf"^{_LEAD}(?:set |start |begin )?(?:a |an |the )?(?:timer(?: for)?|alarm for) (.+?)\s*[.!?]*$",
+    re.IGNORECASE,
+)
+TIMER_TAIL_RE = re.compile(
+    rf"^{_LEAD}(?:set |start |begin )?(?:a |an |the )?(.+?) timers?\s*[.!?]*$",
+    re.IGNORECASE,
+)
+RECALL_ROUTINE_RE = re.compile(
+    rf"^{_LEAD}(?:"
+    r"remind me about (?:my |the )?routines?|"
+    r"remind me what (?:my |the )?routines? are|"
+    r"what(?:'s| is| are) (?:my |the )?routines?|"
+    r"show(?: me)? (?:my |the )?routines?"
+    r")\s*[.!?]*$",
+    re.IGNORECASE,
+)
+RECALL_NOTES_RE = re.compile(
+    rf"^{_LEAD}(?:"
+    r"remind me what I (?:wrote|saved|noted)|"
+    r"remind me about (?:my |the )?notes?|"
+    r"what did I (?:write|save|note)"
+    r")\s*[.!?]*$",
+    re.IGNORECASE,
+)
+RECALL_REMINDERS_RE = re.compile(
+    rf"^{_LEAD}(?:"
+    r"remind me about (?:my |the )?reminders?|"
+    r"remind me what (?:my |the )?reminders? are"
+    r")\s*[.!?]*$",
+    re.IGNORECASE,
+)
+_NUMBER_WORD = (
+    "a|an|"
+    + "|".join(
+        f"{ten}[ -]{one}"
+        for ten in ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+        for one in (
+            "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+        )
+    )
+    + "|"
+    + "|".join(("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"))
+    + "|"
+    + "|".join(
+        sorted(
+            "zero one two three four five six seven eight nine ten eleven twelve "
+            "thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(),
+            key=len,
+            reverse=True,
+        )
+    )
+)
+_WORD_UNIT_RE = re.compile(
+    rf"(?i)\b({_NUMBER_WORD})\s+(seconds?|minutes?|hours?|secs?|mins?|hrs?)\b"
+)
+_DURATION_RE = re.compile(r"(?i)(?:\bin\s+)?(\d+)\s+(seconds|minutes|hours)\b")
+_ONES = {
+    name: index
+    for index, name in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve "
+        "thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    )
+}
+_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+    "seventy": 70, "eighty": 80, "ninety": 90,
+}
 AT_TIME_RE = re.compile(r"\bat (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE)
 TOMORROW_RE = re.compile(r"\btomorrow\b", re.IGNORECASE)
 
@@ -82,7 +150,7 @@ def parse_due(text: str) -> datetime | None:
     Accepts '6 pm', '6:30 p.m.', '18:00', 'in 30 minutes', 'tomorrow
     at 9 am'. Returns None when anything is left over we don't
     understand — better to ask than to guess the wrong time."""
-    t = text.strip()
+    t = _normalize_time(text.strip())
     if not t:
         return None
     t = re.sub(r"(?i)\b([ap])\.m\.", r"\1m", t)  # p.m. → pm
@@ -111,6 +179,8 @@ def match_intent(message: str, conn: sqlite3.Connection) -> str | None:
     (llm.py) before settling for the fallback."""
     message = message.strip()
     for handler in (
+        _timer_intent,
+        _recall_intent,
         _reminder_intent,
         _note_intent,
         _when_is_intent,
@@ -157,22 +227,123 @@ def _reminder_intent(message: str, conn: sqlite3.Connection) -> str | None:
     if due is None:
         return (
             f'Okay — "{task}". When should I remind you? '
-            'For example: "in 30 minutes" or "at 6 pm".'
+            'For example: "in five minutes", "in 45 minutes", or "at 6:15 pm".'
         )
     db.add_reminder(conn, task, due.strftime("%Y-%m-%dT%H:%M:%S"))
     return f"Done! I'll remind you to {task} — {_friendly_time(due)}."
 
 
+def _word_number(raw: str) -> int | None:
+    text = raw.lower().replace("-", " ").strip()
+    if text in ("a", "an"):
+        return 1
+    if text in _ONES:
+        return _ONES[text]
+    parts = text.split()
+    if len(parts) == 2 and parts[0] in _TENS and parts[1] in _ONES:
+        ones = _ONES[parts[1]]
+        if 1 <= ones <= 9:
+            return _TENS[parts[0]] + ones
+        return None
+    return _TENS.get(text)
+
+
+def _normalize_time(raw: str) -> str:
+    """Spelled numbers and short units become '5 minutes' style words."""
+    text = re.sub(r"(?i)\bhalf an hour\b", "30 minutes", raw)
+    text = re.sub(r"(?i)\b(?:a|an)\s+second\b", "1 second", text)
+    text = re.sub(r"(?i)\b(?:a|an)\s+minute\b", "1 minute", text)
+    text = re.sub(r"(?i)\b(?:a|an)\s+hour\b", "1 hour", text)
+
+    def spell(match: re.Match) -> str:
+        number = _word_number(match.group(1))
+        if number is None:
+            return match.group(0)
+        return f"{number} {match.group(2)}"
+
+    text = _WORD_UNIT_RE.sub(spell, text)
+    text = re.sub(r"(?i)\bsecs?\b", "seconds", text)
+    text = re.sub(r"(?i)\bmins?\b", "minutes", text)
+    text = re.sub(r"(?i)\bhrs?\b", "hours", text)
+    text = re.sub(r"(?i)\bsecond\b", "seconds", text)
+    text = re.sub(r"(?i)\bminute\b", "minutes", text)
+    text = re.sub(r"(?i)\bhour\b", "hours", text)
+    return text
+
+
+def _duration_delta(phrase: str) -> timedelta | None:
+    match = _DURATION_RE.search(_normalize_time(phrase))
+    if not match:
+        return None
+    amount = int(match.group(1))
+    if amount <= 0:
+        return None
+    unit = match.group(2).lower()
+    if unit.startswith("second"):
+        return timedelta(seconds=amount)
+    if unit.startswith("hour"):
+        return timedelta(hours=amount)
+    return timedelta(minutes=amount)
+
+
+def _duration_label(delta: timedelta) -> str:
+    seconds = int(delta.total_seconds())
+    if seconds >= 3600 and seconds % 3600 == 0:
+        hours = seconds // 3600
+        return "1 hour" if hours == 1 else f"{hours} hours"
+    if seconds >= 60 and seconds % 60 == 0:
+        minutes = seconds // 60
+        return "1 minute" if minutes == 1 else f"{minutes} minutes"
+    if seconds == 1:
+        return "1 second"
+    return f"{seconds} seconds"
+
+
+def _timer_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    match = TIMER_FOR_RE.search(message) or TIMER_TAIL_RE.search(message)
+    if not match:
+        return None
+    delta = _duration_delta(match.group(1))
+    if delta is None:
+        return None
+    due = datetime.now() + delta
+    db.add_reminder(conn, "Timer", due.strftime("%Y-%m-%dT%H:%M:%S"))
+    return f"Timer set for {_duration_label(delta)}. I'll remind you — {_friendly_time(due)}."
+
+
+def _recall_intent(message: str, conn: sqlite3.Connection) -> str | None:
+    if RECALL_ROUTINE_RE.search(message):
+        routines = db.list_routines(conn)
+        if not routines:
+            return "No routines yet. Make one in the Routines tab and I'll walk you through it."
+        parts = []
+        for routine in routines:
+            steps = "\n".join(f"{i}. {step}" for i, step in enumerate(routine["steps"], 1))
+            parts.append(f"Your {routine['name']} routine:\n{steps}")
+        return "\n\n".join(parts)
+    if RECALL_NOTES_RE.search(message):
+        return _notes_list_intent("my notes", conn)
+    if RECALL_REMINDERS_RE.search(message):
+        return _list_day_intent("my reminders", conn)
+    return None
+
+
 def _extract_time(text: str) -> tuple[datetime | None, str]:
     """Pull a time phrase out of the task text. Returns (due, task)."""
     now = datetime.now()
+    text = _normalize_time(text)
     due: datetime | None = None
 
     m = IN_MINUTES_RE.search(text)
     if m:
         amount = int(m.group(1))
-        due = now + (timedelta(minutes=amount) if m.group(2).lower().startswith("minute")
-                     else timedelta(hours=amount))
+        unit = m.group(2).lower()
+        if unit.startswith("second"):
+            due = now + timedelta(seconds=amount)
+        elif unit.startswith("hour"):
+            due = now + timedelta(hours=amount)
+        else:
+            due = now + timedelta(minutes=amount)
         text = (text[: m.start()] + text[m.end():]).strip()
 
     m = AT_TIME_RE.search(text)

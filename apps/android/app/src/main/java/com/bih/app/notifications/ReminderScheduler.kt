@@ -101,7 +101,7 @@ object ReminderScheduler {
     // "not sure an alarm will actually go off"); otherwise WorkManager is
     // the fallback and the Today screen nudges the user to allow exact.
     fun scheduleAll(context: Context, reminders: List<Reminder>) {
-        val wm = WorkManager.getInstance(context)
+        val wm = runCatching { WorkManager.getInstance(context) }.getOrNull()
         val am = context.getSystemService(AlarmManager::class.java)
         val exact = exactAlarmsAllowed(context)
         // Bug fix 2026-11-30: a reminder deleted elsewhere (Notes tab,
@@ -118,14 +118,21 @@ object ReminderScheduler {
         reminders.filter { !it.done }.forEach { reminder ->
             val dueMs = dueAtMillis(reminder.due_at) ?: return@forEach
             if (dueMs <= System.currentTimeMillis()) return@forEach
-            if (exact && am != null) {
-                am.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP, dueMs, alarmIntent(context, reminder),
-                )
-                wm.cancelUniqueWork(WORK_PREFIX + reminder.id)
-            } else {
+            val delay = (dueMs - System.currentTimeMillis()).coerceAtLeast(1_000L)
+            val pending = alarmIntent(context, reminder)
+            // Exact alarms throw SecurityException when the phone has not
+            // granted them. A 5 minute timer must still be set, not crash.
+            val exactOk = exact && am != null && runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueMs, pending)
+            }.isSuccess
+            val inexactOk = !exactOk && am != null && runCatching {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueMs, pending)
+            }.isSuccess
+            if (exactOk || inexactOk) {
+                wm?.cancelUniqueWork(WORK_PREFIX + reminder.id)
+            } else if (wm != null) {
                 val work = OneTimeWorkRequestBuilder<ReminderWorker>()
-                    .setInitialDelay(dueMs - System.currentTimeMillis(), TimeUnit.MILLISECONDS)
+                    .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                     .setInputData(
                         Data.Builder()
                             .putInt(ReminderWorker.KEY_ID, reminder.id)
@@ -133,17 +140,21 @@ object ReminderScheduler {
                             .build(),
                     )
                     .build()
-                wm.enqueueUniqueWork(
-                    WORK_PREFIX + reminder.id,
-                    ExistingWorkPolicy.REPLACE,
-                    work,
-                )
+                runCatching {
+                    wm.enqueueUniqueWork(
+                        WORK_PREFIX + reminder.id,
+                        ExistingWorkPolicy.REPLACE,
+                        work,
+                    )
+                }
             }
         }
     }
 
     fun cancel(context: Context, reminderId: Int) {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK_PREFIX + reminderId)
+        runCatching {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_PREFIX + reminderId)
+        }
         val am = context.getSystemService(AlarmManager::class.java)
         val pi = PendingIntent.getBroadcast(
             context, reminderId,
