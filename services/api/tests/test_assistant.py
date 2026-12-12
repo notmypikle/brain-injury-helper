@@ -134,6 +134,40 @@ def test_voice_uses_assistant(client):
     assert "appointment" in r.json()["reply_text"]
 
 
+def test_spelled_out_minutes_set_a_reminder(client):
+    reply = chat(client, "remind me to drink water in five minutes")
+    assert "Done" in reply
+    assert "When should I remind you" not in reply
+    assert client.get("/reminders").json()[0]["text"] == "drink water"
+
+
+def test_timer_phrases_set_that_duration(client):
+    reply = chat(client, "set a timer for 5 minutes")
+    assert "Timer set for 5 minutes" in reply
+    reply = chat(client, "five minute timer")
+    assert "Timer set for 5 minutes" in reply
+    reply = chat(client, "start a 90 second timer")
+    assert "Timer set for 90 seconds" in reply
+    reply = chat(client, "timer for 20 min")
+    assert "Timer set for 20 minutes" in reply
+
+
+def test_remind_me_about_my_routine_reads_it_back(client):
+    reply = chat(client, "can you remind me about my routine?")
+    assert "When should I remind you" not in reply
+    assert "No routines yet" in reply
+    client.post("/routines", json={"name": "morning", "steps": ["Wake up"]})
+    reply = chat(client, "what is my routine")
+    assert "Wake up" in reply
+    assert "When should I remind you" not in reply
+
+
+def test_dentist_reminder_still_saves(client):
+    reply = chat(client, "remind me about the dentist at 9 am")
+    assert "Done" in reply
+    assert "dentist" in reply
+
+
 def test_times_use_12_hour_clock(client):
     # User feedback 2026-11-11: 24-hour "military" time is hard to read.
     reply = chat(client, "remind me to take meds at 6 pm")

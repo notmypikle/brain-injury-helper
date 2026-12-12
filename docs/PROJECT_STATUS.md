@@ -3,7 +3,16 @@
 *Where the project stands and what's next. Update this file at the end of
 every work session so the next session can pick up without re-discovery.*
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
+
+## 🧒 v0.5.11 — times, routines, and form checklists (2026-12-12)
+"in five minutes" and "set a timer for 5 minutes" now set that exact
+time, including spelled-out numbers and short forms like "20 min".
+A failed exact alarm no longer stops the reminder. "Remind me about
+my routine?" reads the saved routine instead of making a new reminder.
+Paperwork checklists have tappable boxes that stay checked, and each
+guide lists the answers that form will ask for. Bottom tab names stay
+on one line. versionCode 20 / 0.5.11. The debug signing key is unchanged.
 
 ## 🔙 v0.5.10 — back returns to the screen you left (2026-12-11)
 The back button and back gesture used to jump to Chat from any tab,

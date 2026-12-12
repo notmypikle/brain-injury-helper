@@ -22,6 +22,12 @@ internal object LocalPaperwork {
 
     private fun f(key: String, label: String, auto: Boolean) = TemplateField(key, label, auto)
 
+    private val NAME = f("full_name", "Your full name", true)
+    private val DOB = f("dob", "Date of birth", true)
+    private val ADDRESS = f("address", "Home address", true)
+    private val PHONE = f("phone", "Phone number", true)
+    private val EMAIL = f("email", "Email address", true)
+
     private val FORMS = listOf(
         Form(
             "doctor-visit",
@@ -239,6 +245,12 @@ internal object LocalPaperwork {
                 "Housing costs (rent statement or lease)",
             ),
             "Save copies of everything in the Verification documents folder before submitting.",
+            listOf(
+                NAME, DOB, ADDRESS, PHONE, EMAIL,
+                f("conditions", "Medical conditions", true),
+                f("last_job", "Last job or work history", false),
+                f("bank_name", "Bank name for payments", false),
+            ),
         ),
         PaperworkChecklist(
             "benefits-appeal",
@@ -252,6 +264,11 @@ internal object LocalPaperwork {
                 "Statements from people who know your situation",
             ),
             "Deadlines matter most — set a reminder the day the letter arrives.",
+            listOf(
+                NAME, ADDRESS,
+                f("decision_date", "Date on the decision letter", false),
+                f("appeal_reason", "Why you disagree with the decision", false),
+            ),
         ),
         PaperworkChecklist(
             "housing-support",
@@ -265,6 +282,13 @@ internal object LocalPaperwork {
                 "Photo ID",
             ),
             "Keep every notice you receive — dated paperwork wins cases.",
+            listOf(
+                NAME, DOB, ADDRESS, PHONE, EMAIL,
+                f("household_size", "How many people live in the home", false),
+                f("monthly_income", "Monthly income", false),
+                f("monthly_rent", "Monthly rent", false),
+                f("landlord_name", "Landlord or housing office name", false),
+            ),
         ),
         PaperworkChecklist(
             "medical-records-request",
@@ -277,6 +301,13 @@ internal object LocalPaperwork {
                 "Where records should be sent",
             ),
             "You have a legal right to your own records. If refused, ask for the refusal in writing.",
+            listOf(
+                NAME, DOB,
+                f("provider_name", "Doctor or hospital", false),
+                f("treatment_dates", "Dates of treatment", false),
+                f("records_needed", "Which records you need", false),
+                f("send_records_to", "Where the records should be sent", false),
+            ),
         ),
         PaperworkChecklist(
             "identity-verification",
@@ -288,6 +319,7 @@ internal object LocalPaperwork {
                 "Birth certificate or Social Security card (only when required)",
             ),
             "Share identity documents only through the organization's official site — check the web address carefully.",
+            listOf(NAME, DOB, ADDRESS, PHONE),
         ),
     )
 

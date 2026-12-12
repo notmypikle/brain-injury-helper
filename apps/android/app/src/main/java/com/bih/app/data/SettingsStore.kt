@@ -53,9 +53,20 @@ class SettingsStore(context: Context) {
             ?.let { KeystoreCipher.decrypt(it) }
             ?.let { runCatching { Json.decodeFromString<Map<String, String>>(it) }.getOrNull() }
             ?: emptyMap()
-        set(value) = prefs.edit()
-            .putString(KEY_PROFILE, KeystoreCipher.encrypt(Json.encodeToString(value)))
-            .apply()
+        set(value) {
+            val encoded = Json.encodeToString(value)
+            val stored = runCatching { KeystoreCipher.encrypt(encoded) }.getOrNull() ?: return
+            prefs.edit().putString(KEY_PROFILE, stored).apply()
+        }
+
+    /** Small private text, encrypted the same way as the API key. */
+    fun putEncrypted(key: String, plain: String) {
+        val stored = runCatching { KeystoreCipher.encrypt(plain) }.getOrElse { plain }
+        prefs.edit().putString(key, stored).apply()
+    }
+
+    fun getEncrypted(key: String): String? =
+        prefs.getString(key, null)?.let { KeystoreCipher.decrypt(it) }
 
     companion object {
         private const val KEY_URL = "api_url"

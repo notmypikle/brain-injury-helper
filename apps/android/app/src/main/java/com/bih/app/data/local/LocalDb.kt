@@ -41,6 +41,7 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VE
         // EXISTS, so this is safe on healthy databases too.
         // Version 3 adds documents so the paperwork wizard works with no
         // helper (Play installs have no Termux API).
+        // Version 4 adds checklist_checks so paperwork boxes stay ticked.
         createTables(db)
     }
 
@@ -245,9 +246,34 @@ class LocalDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VE
     fun deleteDocument(id: Int): Boolean =
         writableDatabase.delete("documents", "id = ?", arrayOf(id.toString())) > 0
 
+    fun checklistChecked(checklistId: String): Set<String> = readableDatabase.rawQuery(
+        "SELECT item FROM checklist_checks WHERE checklist_id = ? AND checked = 1",
+        arrayOf(checklistId),
+    ).use { c ->
+        buildSet {
+            while (c.moveToNext()) add(c.getString(0))
+        }
+    }
+
+    fun setChecklistItem(checklistId: String, item: String, checked: Boolean) {
+        if (checked) {
+            writableDatabase.execSQL(
+                "INSERT INTO checklist_checks (checklist_id, item, checked) VALUES (?, ?, 1)" +
+                    " ON CONFLICT(checklist_id, item) DO UPDATE SET checked = 1",
+                arrayOf(checklistId, item),
+            )
+        } else {
+            writableDatabase.delete(
+                "checklist_checks",
+                "checklist_id = ? AND item = ?",
+                arrayOf(checklistId, item),
+            )
+        }
+    }
+
     companion object {
         private const val DB_NAME = "bih-local.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
 
         // Kept as SEPARATE statements: SQLiteDatabase.execSQL executes one
         // statement at a time (risk P17 — bundling created only `notes`).
@@ -292,6 +318,14 @@ CREATE TABLE IF NOT EXISTS documents (
     content TEXT NOT NULL,
     missing_fields TEXT NOT NULL,
     created_at TEXT NOT NULL
+)
+""",
+            """
+CREATE TABLE IF NOT EXISTS checklist_checks (
+    checklist_id TEXT NOT NULL,
+    item TEXT NOT NULL,
+    checked INTEGER NOT NULL,
+    PRIMARY KEY (checklist_id, item)
 )
 """,
         )

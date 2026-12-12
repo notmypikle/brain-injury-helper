@@ -55,6 +55,8 @@ data class PaperworkChecklist(
     val forms: List<String>,
     val gathers: List<String>,
     val note: String,
+    /** Questions the real form usually asks, so the person can prepare answers. */
+    val asks: List<TemplateField> = emptyList(),
 )
 
 @Serializable

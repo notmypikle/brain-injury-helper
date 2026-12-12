@@ -206,7 +206,7 @@ fun TodayScreen(
                     OutlinedTextField(
                         value = newDue,
                         onValueChange = { newDue = it },
-                        label = { Text("When? e.g. 6 pm, in 30 minutes, tomorrow 9 am") },
+                        label = { Text("When? e.g. 6:15 pm, in five minutes, tomorrow at 9") },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
                     Button(

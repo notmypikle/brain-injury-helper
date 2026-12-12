@@ -2,6 +2,7 @@ package com.bih.app.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -10,12 +11,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.bih.app.data.PaperworkChecklist
 import com.bih.app.data.PaperworkDocument
 import com.bih.app.data.PaperworkTemplate
 import com.bih.app.data.Repository
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -91,7 +96,9 @@ fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
         )
         viewing != null -> DocumentView(doc = viewing, onClose = { viewingId = -1 })
         viewingChecklist != null -> ChecklistView(
-            checklist = viewingChecklist, onClose = { checklistId = null },
+            checklist = viewingChecklist,
+            repo = repo,
+            onClose = { checklistId = null },
         )
         else -> FormsList(
             templates = templates,
@@ -354,23 +361,94 @@ private fun DocumentView(doc: PaperworkDocument, onClose: () -> Unit) {
 
 
 @Composable
-private fun ChecklistView(checklist: PaperworkChecklist, onClose: () -> Unit) {
+private fun ChecklistView(
+    checklist: PaperworkChecklist,
+    repo: Repository,
+    onClose: () -> Unit,
+) {
+    var checked by remember(checklist.id) { mutableStateOf(setOf<String>()) }
+    var answers by remember(checklist.id) { mutableStateOf(mapOf<String, String>()) }
+    LaunchedEffect(checklist.id) {
+        checked = repo.checklistChecked(checklist.id)
+        answers = repo.loadProfile()
+    }
+    fun toggle(item: String) {
+        val now = item !in checked
+        checked = if (now) checked + item else checked - item
+        repo.setChecklistChecked(checklist.id, item, now)
+    }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text(checklist.title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.weight(1f)) {
             item { Text("The form to ask for:", style = MaterialTheme.typography.titleSmall) }
-            items(checklist.forms) { f -> Text("• $f", Modifier.padding(vertical = 2.dp)) }
+            items(checklist.forms, key = { "form-$it" }) { item ->
+                CheckRow(item, item in checked) { toggle(item) }
+            }
             item {
                 Spacer(Modifier.height(8.dp))
                 Text("Gather first:", style = MaterialTheme.typography.titleSmall)
             }
-            items(checklist.gathers) { g -> Text("☐ $g", Modifier.padding(vertical = 2.dp)) }
+            items(checklist.gathers, key = { "gather-$it" }) { item ->
+                CheckRow(item, item in checked) { toggle(item) }
+            }
+            item {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Answers this form will ask for",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "Saved on this phone. Nothing is sent away.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                )
+            }
+            items(checklist.asks, key = { it.key }) { field ->
+                OutlinedTextField(
+                    value = answers[field.key].orEmpty(),
+                    onValueChange = { value ->
+                        answers = answers + (field.key to value)
+                        // Saved before the next tap, so leaving the page keeps it.
+                        runBlocking { repo.saveProfile(mapOf(field.key to value)) }
+                    },
+                    label = { Text(field.label) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .heightIn(min = 56.dp, max = 72.dp),
+                    singleLine = true,
+                    maxLines = 1,
+                )
+            }
             item {
                 Spacer(Modifier.height(8.dp))
                 Text(checklist.note, style = MaterialTheme.typography.bodySmall)
             }
         }
-        OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+        OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Back")
+        }
+    }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox) { onToggle() }
+            .semantics {
+                contentDescription = if (checked) "$label, checked" else "$label, not checked"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            modifier = Modifier.size(48.dp),
+        )
+        Text(label, modifier = Modifier.weight(1f))
     }
 }
