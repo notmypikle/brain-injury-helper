@@ -16,9 +16,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.bih.app.data.Repository
 import com.bih.app.ui.theme.BihTheme
+import com.bih.app.voice.VoiceHold
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -63,9 +69,59 @@ class ReadScreenActivity : ComponentActivity() {
                     val listState = rememberLazyListState()
                     val scope = rememberCoroutineScope()
                     val repo = remember { Repository(this@ReadScreenActivity) }
+                    val sectionSpeaker = remember { SpeakerRef() }
+                    var readerIdle by remember { mutableStateOf<Job?>(null) }
+
+                    fun releaseReader() {
+                        readerIdle?.cancel()
+                        readerIdle = null
+                        val engine = tts ?: return
+                        tts = null
+                        runCatching { engine.stop() }
+                        runCatching { engine.shutdown() }
+                    }
+
+                    fun noteReaderQuiet() {
+                        readerIdle?.cancel()
+                        readerIdle = scope.launch {
+                            delay(VoiceHold.QUIET_MS)
+                            if (!speaking) releaseReader()
+                        }
+                    }
+
+                    fun ensureReader(): TextToSpeech? {
+                        tts?.let { return it }
+                        var engine: TextToSpeech? = null
+                        engine = TextToSpeech(this@ReadScreenActivity) { status ->
+                            if (status == TextToSpeech.SUCCESS) {
+                                engine?.setLanguage(Locale.getDefault())
+                            }
+                        }
+                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(id: String?) {}
+                            override fun onError(id: String?) {
+                                this@ReadScreenActivity.runOnUiThread { speaking = false }
+                            }
+                            override fun onDone(id: String?) {
+                                val done = id?.removePrefix("sec-")?.toIntOrNull() ?: return
+                                this@ReadScreenActivity.runOnUiThread {
+                                    if (paused) return@runOnUiThread
+                                    if (done + 1 < sections.size) {
+                                        currentIndex = done + 1
+                                        sectionSpeaker.go(done + 1)
+                                    } else {
+                                        speaking = false
+                                        noteReaderQuiet()
+                                    }
+                                }
+                            }
+                        })
+                        tts = engine
+                        return engine
+                    }
 
                     fun speakSection(i: Int) {
-                        val engine = tts ?: return
+                        val engine = ensureReader() ?: return
                         // TTS accepts ~4000 chars per call — split long
                         // sections at word boundaries. The LAST chunk
                         // carries the section id so we know when the
@@ -87,6 +143,7 @@ class ReadScreenActivity : ComponentActivity() {
                             )
                         }
                     }
+                    sectionSpeaker.go = { speakSection(it) }
 
                     // User request (2026-11-11): "pause on a section and
                     // save that section in a folder of my choosing."
@@ -105,36 +162,19 @@ class ReadScreenActivity : ComponentActivity() {
                         }
                     }
 
-                    DisposableEffect(Unit) {
-                        var engine: TextToSpeech? = null
-                        engine = TextToSpeech(this@ReadScreenActivity) { status ->
-                            if (status == TextToSpeech.SUCCESS) {
-                                engine?.setLanguage(Locale.getDefault())
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    DisposableEffect(lifecycleOwner) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_STOP) {
+                                speaking = false
+                                paused = true
+                                releaseReader()
                             }
                         }
-                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(id: String?) {}
-                            override fun onError(id: String?) {
-                                this@ReadScreenActivity.runOnUiThread { speaking = false }
-                            }
-                            override fun onDone(id: String?) {
-                                // Only "sec-N" ids advance; chunk ids are ignored.
-                                val done = id?.removePrefix("sec-")?.toIntOrNull() ?: return
-                                this@ReadScreenActivity.runOnUiThread {
-                                    if (paused) return@runOnUiThread
-                                    if (done + 1 < sections.size) {
-                                        currentIndex = done + 1
-                                        speakSection(done + 1)
-                                    } else {
-                                        speaking = false // reached the end
-                                    }
-                                }
-                            }
-                        })
-                        tts = engine
+                        lifecycleOwner.lifecycle.addObserver(observer)
                         onDispose {
-                            tts = null
-                            engine.shutdown()
+                            lifecycleOwner.lifecycle.removeObserver(observer)
+                            releaseReader()
                         }
                     }
 
@@ -240,9 +280,15 @@ class ReadScreenActivity : ComponentActivity() {
                         Button(
                             onClick = {
                                 if (speaking) {
-                                    paused = true; speaking = false; tts?.stop()
+                                    paused = true
+                                    speaking = false
+                                    tts?.stop()
+                                    noteReaderQuiet()
                                 } else {
-                                    paused = false; speaking = true; speakSection(currentIndex)
+                                    readerIdle?.cancel()
+                                    paused = false
+                                    speaking = true
+                                    speakSection(currentIndex)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -261,7 +307,10 @@ class ReadScreenActivity : ComponentActivity() {
                             OutlinedButton(
                                 onClick = {
                                     // Repeat the current section, then carry on.
-                                    paused = false; speaking = true; speakSection(currentIndex)
+                                    readerIdle?.cancel()
+                                    paused = false
+                                    speaking = true
+                                    speakSection(currentIndex)
                                 },
                                 modifier = Modifier.weight(1f),
                             ) { Text("🔁 Repeat") }
@@ -305,6 +354,10 @@ class ReadScreenActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private class SpeakerRef {
+        var go: (Int) -> Unit = {}
     }
 
     companion object {

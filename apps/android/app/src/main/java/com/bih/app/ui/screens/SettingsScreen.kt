@@ -225,6 +225,55 @@ fun SettingsScreen(settings: SettingsStore, api: ApiClient, repo: Repository) {
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(12.dp)) {
+                Text("Voice", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Read replies aloud stays off until you turn it on, and B.I.H. remembers. " +
+                        "Talk does not keep the screen awake unless you ask.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                var readAloud by remember { mutableStateOf(settings.readRepliesAloud) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Switch(
+                        checked = readAloud,
+                        onCheckedChange = {
+                            readAloud = it
+                            settings.readRepliesAloud = it
+                        },
+                    )
+                    Text(
+                        if (readAloud) "Read replies aloud: on" else "Read replies aloud: off",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                var keepScreen by remember { mutableStateOf(settings.keepScreenOnDuringTalk) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Switch(
+                        checked = keepScreen,
+                        onCheckedChange = {
+                            keepScreen = it
+                            settings.keepScreenOnDuringTalk = it
+                        },
+                    )
+                    Text(
+                        if (keepScreen) "Keep screen on during Talk: on"
+                        else "Keep screen on during Talk: off",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(12.dp)) {
                 Text("Private web search (Ghost Mode)", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Lets B.I.H. look things up for you — without anyone knowing it's you. " +

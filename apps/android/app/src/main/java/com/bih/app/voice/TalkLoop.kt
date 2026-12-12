@@ -65,6 +65,10 @@ object TalkLoop {
 
     fun isStopPhrase(text: String): Boolean = STOP_PHRASE.matches(text.trim())
 
+    /** The screen stays awake only when she opted in and Talk is running. */
+    fun keepScreenOn(phase: Phase, optedIn: Boolean): Boolean =
+        optedIn && phase != Phase.OFF
+
     fun backoffMs(streakAfterThisError: Int): Long = when (streakAfterThisError) {
         1 -> 1_000L
         2 -> 2_000L
