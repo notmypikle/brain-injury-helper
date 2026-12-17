@@ -44,7 +44,11 @@ private val DETAIL_FIELDS = listOf(
 // The paperwork wizard. Three views in one screen, switched by [mode]:
 // list of forms + saved documents, filling one form, viewing one document.
 @Composable
-fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
+fun FormsScreen(
+    repo: Repository,
+    onOpenSignature: () -> Unit = {},
+    startDetailsToken: Int = 0,
+) {
     var profile by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var templates by remember { mutableStateOf<List<PaperworkTemplate>>(emptyList()) }
     var documents by remember { mutableStateOf<List<PaperworkDocument>>(emptyList()) }
@@ -57,6 +61,16 @@ fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
     val viewing = documents.firstOrNull { it.id == viewingId }
     val viewingChecklist = checklists.firstOrNull { it.id == checklistId }
     val scope = rememberCoroutineScope()
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(startDetailsToken) {
+        if (startDetailsToken > 0) {
+            fillingId = null
+            viewingId = -1
+            checklistId = null
+            showDetails = true
+        }
+    }
 
     BackHandler(enabled = fillingId != null || viewingId >= 0 || checklistId != null) {
         when {
@@ -106,6 +120,8 @@ fun FormsScreen(repo: Repository, onOpenSignature: () -> Unit = {}) {
             documents = documents,
             profile = profile,
             error = error,
+            showDetails = showDetails,
+            onShowDetails = { showDetails = it },
             onPick = { fillingId = it.id },
             onView = { viewingId = it.id },
             onDelete = { id ->
@@ -136,6 +152,8 @@ private fun FormsList(
     documents: List<PaperworkDocument>,
     profile: Map<String, String>,
     error: String?,
+    showDetails: Boolean,
+    onShowDetails: (Boolean) -> Unit,
     onPick: (PaperworkTemplate) -> Unit,
     onView: (PaperworkDocument) -> Unit,
     onDelete: (Int) -> Unit,
@@ -143,7 +161,6 @@ private fun FormsList(
     onOpenSignature: () -> Unit,
     onPickChecklist: (PaperworkChecklist) -> Unit = {},
 ) {
-    var showDetails by rememberSaveable { mutableStateOf(false) }
     var editsJson by rememberSaveable { mutableStateOf("") }
     val edits = remember {
         mutableStateMapOf<String, String>().apply {
@@ -155,7 +172,16 @@ private fun FormsList(
     fun keepEdits() {
         editsJson = Json.encodeToString(edits.toMap())
     }
-    BackHandler(enabled = showDetails) { showDetails = false }
+    LaunchedEffect(showDetails, profile) {
+        if (!showDetails) return@LaunchedEffect
+        DETAIL_FIELDS.forEach { (key, _) ->
+            if (edits[key].isNullOrEmpty() && !profile[key].isNullOrEmpty()) {
+                edits[key] = profile[key].orEmpty()
+            }
+        }
+        keepEdits()
+    }
+    BackHandler(enabled = showDetails) { onShowDetails(false) }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         item {
@@ -176,7 +202,7 @@ private fun FormsList(
                         DETAIL_FIELDS.forEach { (k, _) -> edits[k] = profile[k] ?: "" }
                         keepEdits()
                     }
-                    showDetails = !showDetails
+                    onShowDetails(!showDetails)
                 }) { Text(if (showDetails) "Close My details" else "My details (auto-fill)") }
                 // User's e-signature idea: draw once, reuse for paperwork.
                 TextButton(onClick = onOpenSignature) { Text("My signature") }
@@ -201,7 +227,7 @@ private fun FormsList(
                         Button(
                             onClick = {
                                 onSaveProfile(edits.toMap())
-                                showDetails = false
+                                onShowDetails(false)
                             },
                             modifier = Modifier.padding(top = 8.dp),
                         ) { Text("Save details") }

@@ -14,8 +14,8 @@ android {
         minSdk = 26
         // API 36 is required for new Google Play apps.
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.5.14"
+        versionCode = 24
+        versionName = "0.5.15"
     }
 
     val uploadStore = System.getenv("BIH_UPLOAD_STORE_FILE")

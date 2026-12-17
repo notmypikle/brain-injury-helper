@@ -5,6 +5,19 @@ every work session so the next session can pick up without re-discovery.*
 
 Last updated: 2026-12-12
 
+## 📋 v0.5.15 — My Answers, tap to fill (2026-12-12)
+Tap the accessibility button, then **My Answers**. A floating drawer
+lists what is saved in My details and in each form's "Answers this
+form will ask for". Tap a row to drop that answer into the box that
+was focused. If the page will not take it, the words are copied and
+the screen says to tap the box and Paste. Each row also has Copy.
+Password and payment boxes are left alone. Nothing is submitted.
+The drawer only looks at the screen when it opens or a row is tapped,
+so scrolling in other apps still does not wake B.I.H.
+
+versionCode 24 / 0.5.15. The debug signing key is unchanged
+(`BIH_DEBUG_KEYSTORE` stays unset), so this installs over v0.5.14.
+
 ## 🔋 v0.5.14 — let the phone rest (2026-12-12)
 The on-device brain unloads after 4 quiet minutes, and when B.I.H.
 leaves the screen. It stays loaded while a reply is being written,
