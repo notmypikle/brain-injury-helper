@@ -4,4 +4,9 @@
          chose it the moment they learned green is the awareness ribbon
          color). Matches Theme.kt primary. -->
     <color name="bih_green">#1B5E20</color>
+    <color name="bih_green_soft">#327E36</color>
+    <color name="bih_night">#161C24</color>
+    <color name="bih_card">#1F2731</color>
+    <color name="bih_ink">#E8ECEF</color>
+    <color name="bih_muted">#A8B3BE</color>
 </resources>

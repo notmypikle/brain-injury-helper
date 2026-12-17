@@ -43,6 +43,17 @@ class AssistMenuActivity : ComponentActivity() {
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Spacer(Modifier.height(24.dp))
+                        Button(
+                            onClick = {
+                                sendBroadcast(
+                                    Intent(BihAccessibilityService.ACTION_SHOW_ANSWERS)
+                                        .setPackage(packageName),
+                                )
+                                finish()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(64.dp),
+                        ) { Text("My Answers") }
+                        Spacer(Modifier.height(12.dp))
                         // The read lens (user request 2026-11-11): drag a
                         // small frame over ONE paragraph and read just that,
                         // instead of copying the whole page.

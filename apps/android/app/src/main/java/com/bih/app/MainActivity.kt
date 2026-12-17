@@ -2,6 +2,7 @@ package com.bih.app
 
 import android.Manifest
 import android.content.ComponentCallbacks2
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -88,6 +89,8 @@ private val tabs = listOf(
 // FragmentActivity, and Theme.BIH is not an AppCompat theme —
 // AppCompatActivity crashed on launch (v0.5.0 → hotfix 0.5.1).
 class MainActivity : FragmentActivity() {
+    private val detailsRequest = mutableStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         LocalLlm.installLifetimeWatcher()
@@ -112,6 +115,11 @@ class MainActivity : FragmentActivity() {
         // Notes and Routines work with no helper at all; the helper API is
         // now an optional add-on (bigger-brain Q&A, paperwork templates).
         val repo = Repository(this)
+        if (savedInstanceState == null &&
+            intent?.getBooleanExtra(EXTRA_OPEN_DETAILS, false) == true
+        ) {
+            detailsRequest.value += 1
+        }
         setContent {
             BihTheme {
                 // App lock (user request 2026-12-04, v0.5.0): fingerprint or
@@ -129,11 +137,19 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 if (unlocked) {
-                    AppNav(repo, api, settings)
+                    AppNav(repo, api, settings, detailsRequest = detailsRequest.value)
                 } else {
                     LockGate(onUnlocked = { unlocked = true })
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_DETAILS, false)) {
+            detailsRequest.value += 1
         }
     }
 
@@ -143,6 +159,10 @@ class MainActivity : FragmentActivity() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             LocalLlm.onAppBackground()
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_DETAILS = "com.bih.app.extra.OPEN_DETAILS"
     }
 }
 
@@ -202,10 +222,18 @@ private fun showLockPrompt(activity: FragmentActivity, onUnlocked: () -> Unit) {
 }
 
 @Composable
-fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
+fun AppNav(
+    repo: Repository,
+    api: ApiClient,
+    settings: SettingsStore,
+    detailsRequest: Int = 0,
+) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    LaunchedEffect(detailsRequest) {
+        if (detailsRequest > 0) nav.open("forms")
+    }
 
     Scaffold(
         bottomBar = {
@@ -284,7 +312,13 @@ fun AppNav(repo: Repository, api: ApiClient, settings: SettingsStore) {
             }
             composable("notes") { NotesScreen(repo) }
             composable("routines") { RoutinesScreen(repo, api) }
-            composable("forms") { FormsScreen(repo, onOpenSignature = { nav.open("signature") }) }
+            composable("forms") {
+                FormsScreen(
+                    repo,
+                    onOpenSignature = { nav.open("signature") },
+                    startDetailsToken = detailsRequest,
+                )
+            }
             composable("settings") { SettingsScreen(settings, api, repo) }
             composable("signature") {
                 SignatureScreen(SignatureStore(nav.context), onBack = { nav.popBackStack() })

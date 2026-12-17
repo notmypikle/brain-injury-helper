@@ -41,6 +41,7 @@ class BihAccessibilityService : AccessibilityService() {
 
     private var buttonCallback: AccessibilityButtonController.AccessibilityButtonCallback? = null
     private val lens = LensController(this)
+    private val answers = MyAnswersController(this)
 
     // The lens's 🔍 button asks for the whole-screen flow via this bridge.
     private val fullscreenReceiver = object : BroadcastReceiver() {
@@ -79,6 +80,14 @@ class BihAccessibilityService : AccessibilityService() {
             IntentFilter(ACTION_SHOW_LENS),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = answers.show()
+            },
+            IntentFilter(ACTION_SHOW_ANSWERS),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         // The system accessibility button (a small floating button the user
         // can enable in Android settings) triggers our "fill this screen".
         val cb = object : AccessibilityButtonController.AccessibilityButtonCallback() {
@@ -94,6 +103,7 @@ class BihAccessibilityService : AccessibilityService() {
         buttonCallback?.let { accessibilityButtonController.unregisterAccessibilityButtonCallback(it) }
         buttonCallback = null
         lens.hide()
+        answers.hide()
         return super.onUnbind(intent)
     }
 
@@ -105,25 +115,19 @@ class BihAccessibilityService : AccessibilityService() {
     // User request 2026-11-11: "can it read what's on the screen when I
     // need it to, for help understanding texts, emails and documents?"
     private fun proposeHelp() {
+        // The window is read once, here, when she asks. Content-change
+        // events stay off so scrolling in other apps does not wake B.I.H.
         val root = rootInActiveWindow
-        if (root == null) {
-            toast("Nothing on screen to read")
-            return
-        }
-        val screenText = collectScreenText(root)
-        val contentText = collectContentText(root)
+        val screenText = if (root == null) "" else collectScreenText(root)
+        val contentText = if (root == null) "" else collectContentText(root)
         val profile = OnDeviceProfile.load(this)
         val matches = mutableListOf<Pair<String, String>>() // label -> value
-        if (profile.isNotEmpty()) {
+        if (root != null && profile.isNotEmpty()) {
             collectMatches(root, profile, matches)
         }
-        val hasSubmit = findSubmit(root) != null
-        root.recycle()
+        val hasSubmit = root != null && findSubmit(root) != null
+        root?.recycle()
 
-        if (screenText.isBlank() && matches.isEmpty()) {
-            toast("Nothing readable on this screen")
-            return
-        }
         startActivity(
             AssistMenuActivity.buildIntent(
                 this,
@@ -333,6 +337,7 @@ class BihAccessibilityService : AccessibilityService() {
         const val EXTRA_CONFIRM_VALUES = "com.bih.app.extra.CONFIRM_VALUES"
         const val ACTION_FULLSCREEN_PICK = "com.bih.app.action.FULLSCREEN_PICK"
         const val ACTION_SHOW_LENS = "com.bih.app.action.SHOW_LENS"
+        const val ACTION_SHOW_ANSWERS = "com.bih.app.action.SHOW_ANSWERS"
         private val NAV_LABELS = setOf(
             "home", "back", "menu", "close", "settings", "more", "search",
             "share", "edit", "done", "next", "previous", "cancel", "ok",
